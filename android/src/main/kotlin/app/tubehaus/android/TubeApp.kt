@@ -57,8 +57,8 @@ class TubeApp : Application() {
 
 val Context.tube: TubeApp get() = applicationContext as TubeApp
 
-/** the release key's certificate (TubeHaus-release-*.apk); TubeHaus-*.apk is signed with a debug key */
-private const val RELEASE_KEY_SHA256 = "2d827d6ab148e56e3b45d6b84ec6e7cf8e36a4c6bb90babbb994f2fb7dfea595"
+/** the permanent release signing certificate SHA-256 for NTP TUBE */
+private const val RELEASE_KEY_SHA256 = "595d100c7e96fb393f1055aa5f40f380df4219b2863c8e3b068feb138cfad924"
 
 class AndroidPlatform(private val app: Application) : Platform {
     override val name = "android"

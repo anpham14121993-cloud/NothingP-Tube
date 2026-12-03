@@ -26,25 +26,33 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Decode signing keystore (optional)
-        if: env.KEYSTORE_B64 != ''
+      - name: Decode permanent release keystore
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
-        run: echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "ERROR: KEYSTORE_B64 secret is missing!" >&2
+            exit 1
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.p12"
+          keytool -list -keystore "$RUNNER_TEMP/release.p12" -storepass "$KEYSTORE_PASSWORD" -storetype PKCS12 | grep -E "Alias|SHA-256|SHA256" || true
+          echo "TUBEHAUS_KEYSTORE=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
 
-      - name: Build release APK
+      - name: Build signed release APK
+        id: build
         env:
-          TUBEHAUS_KEYSTORE: ${{ secrets.KEYSTORE_B64 != '' && format('{0}/release.jks', runner.temp) || '' }}
           TUBEHAUS_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           TUBEHAUS_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           TUBEHAUS_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          [ -z "$TUBEHAUS_KEYSTORE" ] && unset TUBEHAUS_KEYSTORE
           chmod +x gradlew
           ./gradlew --no-daemon :android:assembleRelease
           VER=$(sed -n 's/^app\.version=//p' gradle.properties)
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
           cp android/build/outputs/apk/release/*.apk "NTP-TUBE-${VER}.apk"
           ls -lh "NTP-TUBE-${VER}.apk"
+          keytool -printcert -jarfile "NTP-TUBE-${VER}.apk" | grep -E "Owner:|SHA256:" || true
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -55,12 +63,12 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: app-v2.5.1
-          name: NTP TUBE 2.5.1
+          tag_name: app-v${{ steps.build.outputs.version }}
+          name: NTP TUBE ${{ steps.build.outputs.version }}
           body: |
             ### Có gì mới
-            - Nâng độ phân giải ảnh poster/thumbnail video lên chuẩn HD (`hq720` / `maxresdefault`) sắc nét, tự động fallback về `sddefault` / `hqdefault` nếu video cũ không có HD.
-            - Sửa giao diện mục **Tiếp tục xem** trên điện thoại cho gọn gàng, không còn lỗi xuống hàng.
-            - Gỡ bỏ hoàn toàn popup mời vào nhóm Discord và thông báo gợi ý tặng sao GitHub.
+            - Ký APK bằng khóa phát hành cố định (`release keystore`) để cập nhật OTA các phiên bản sau mượt mà, không còn lỗi mâu thuẫn chữ ký.
+            - Cập nhật lại biểu tượng ứng dụng tràn viền đỏ bóng từ `icon.png`, loại bỏ hoàn toàn viền đen.
+            - Giữ đầy đủ nâng cấp v2.5.1: ảnh poster video HD (`hq720` / `maxresdefault`), giao diện **Tiếp tục xem** gọn gàng trên điện thoại, tắt popup Discord & gợi ý sao GitHub.
           files: NTP-TUBE-*.apk
           make_latest: true
