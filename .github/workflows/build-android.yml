@@ -51,7 +51,18 @@ jobs:
           VER=$(sed -n 's/^app\.version=//p' gradle.properties)
           echo "version=$VER" >> "$GITHUB_OUTPUT"
           cp android/build/outputs/apk/release/*.apk "NTP-TUBE-${VER}.apk"
-          ls -lh "NTP-TUBE-${VER}.apk"
+          cat > latest.json <<EOF
+          {
+            "version": "${VER}",
+            "page": "https://github.com/anpham14121993-cloud/NothingP-Tube/releases/tag/app-v${VER}",
+            "apk": "https://github.com/anpham14121993-cloud/NothingP-Tube/releases/download/app-v${VER}/NTP-TUBE-${VER}.apk",
+            "notes": [
+              "- Sửa cập nhật OTA đọc trực tiếp qua CDN (latest.json), không còn bị giới hạn 60 lượt/giờ của GitHub API.",
+              "- Sửa giao diện xem video trên máy tính bảng: căn khung video sát thanh NTP TUBE, hết khoảng trống phía trên."
+            ]
+          }
+          EOF
+          ls -lh "NTP-TUBE-${VER}.apk" latest.json
           keytool -printcert -jarfile "NTP-TUBE-${VER}.apk" | grep -E "Owner:|SHA256:" || true
 
       - name: Upload APK artifact
@@ -67,7 +78,10 @@ jobs:
           name: NTP TUBE ${{ steps.build.outputs.version }}
           body: |
             ### Có gì mới
-            - Sửa giao diện xem video trên máy tính bảng: căn khung video sát ngay dưới thanh tiêu đề **NTP TUBE**, thẳng hàng với các tab **Tiếp theo / Bình luận / Chi tiết** bên phải (loại bỏ hoàn toàn khoảng trống phía trên), đồng thời hiển thị đầy đủ thông tin kênh & nút thao tác bên dưới video.
-            - Hỗ trợ cập nhật OTA trực tiếp từ bản v2.5.2 (dùng chung khóa phát hành cố định).
-          files: NTP-TUBE-*.apk
+            - Sửa cập nhật OTA đọc trực tiếp qua CDN (`latest.json`), không còn bị giới hạn 60 lượt/giờ của GitHub API theo IP.
+            - Giữ nguyên bản sửa giao diện máy tính bảng: căn khung video sát ngay dưới thanh tiêu đề **NTP TUBE**, thẳng hàng với tab **Tiếp theo / Bình luận / Chi tiết**.
+            - Ký cùng chứng chỉ cố định với v2.5.2/v2.5.3 để cài đè & cập nhật OTA mượt mà.
+          files: |
+            NTP-TUBE-*.apk
+            latest.json
           make_latest: true

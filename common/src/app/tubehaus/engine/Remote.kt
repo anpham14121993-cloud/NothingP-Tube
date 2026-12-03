@@ -15,6 +15,8 @@ import kotlin.concurrent.Volatile
 object Remote {
     private const val CLIENTS_URL = "https://raw.githubusercontent.com/biolend83/tubehaus/android-app/clients.json"
     private const val RELEASES_URL = "https://api.github.com/repos/anpham14121993-cloud/NothingP-Tube/releases?per_page=30"
+    /** Served from GitHub's release CDN without the 60 req/hour api.github.com IP rate limit */
+    private const val LATEST_JSON_URL = "https://github.com/anpham14121993-cloud/NothingP-Tube/releases/latest/download/latest.json"
     /** the daily engine check sends its CI token: without one GitHub allows 60 requests an hour per address,
      *  and WARP's shared addresses run out of them */
     var githubToken: String? = null
@@ -66,12 +68,19 @@ object Remote {
 
     /** the releases of [tag]'s line on GitHub, newest first, with what each one changed; null when GitHub can't be reached */
     suspend fun releaseNotes(tag: String = "app-v"): List<Notes>? {
-        val text = runCatching { Net.get(RELEASES_URL, ghHeaders()) }.getOrNull() ?: return null
-        val list = runCatching { parse(text).arr }.getOrNull() ?: return null
-        return list.filter { it.at("draft").bool.not() && it.at("tag_name").str?.startsWith(tag) == true }
-            .map { Notes(it.at("tag_name").str!!.removePrefix(tag), whatsNew(it.at("body").str ?: "")) }
-            .filter { it.lines.isNotEmpty() }
-            .sortedByDescending { version(it.version) }
+        val text = runCatching { Net.get(RELEASES_URL, ghHeaders()) }.getOrNull()
+        val list = text?.let { runCatching { parse(it).arr }.getOrNull() }?.takeIf { it.isNotEmpty() }
+        if (list != null) {
+            return list.filter { it.at("draft").bool.not() && it.at("tag_name").str?.startsWith(tag) == true }
+                .map { Notes(it.at("tag_name").str!!.removePrefix(tag), whatsNew(it.at("body").str ?: "")) }
+                .filter { it.lines.isNotEmpty() }
+                .sortedByDescending { version(it.version) }
+        }
+        // Fallback when api.github.com hits per-IP rate limit: read latest.json from release CDN
+        val latest = runCatching { Net.get(LATEST_JSON_URL) }.getOrNull()?.let { runCatching { parse(it) }.getOrNull() } ?: return null
+        val lv = latest.at("version").str ?: return null
+        val lines = latest.at("notes").arr.mapNotNull { it.str }.ifEmpty { whatsNew(latest.at("body").str ?: "") }
+        return if (lines.isEmpty()) null else listOf(Notes(lv, lines))
     }
 
     /**
@@ -122,6 +131,17 @@ object Remote {
 
     /** the same, with [pick] choosing the file by its name */
     suspend fun newerReleaseWhere(tag: String, current: String, pick: ((String) -> Boolean)?): Release? {
+        // Primary: release CDN latest.json (no api.github.com 60/hour per-IP rate limit)
+        val latest = runCatching { Net.get(LATEST_JSON_URL) }.getOrNull()?.let { runCatching { parse(it) }.getOrNull() }
+        val lv = latest?.at("version")?.str
+        if (!lv.isNullOrBlank()) {
+            if (version(lv) <= version(current)) return null
+            val page = latest.at("page").str ?: "https://github.com/anpham14121993-cloud/NothingP-Tube/releases/tag/$tag$lv"
+            val apk = latest.at("apk").str
+            val notes = latest.at("notes").arr.mapNotNull { it.str }.ifEmpty { whatsNew(latest.at("body").str ?: "") }
+            return Release(lv, page, apk, notes)
+        }
+        // Fallback: GitHub REST API
         val text = runCatching { Net.get(RELEASES_URL, ghHeaders()) }.getOrNull() ?: return null
         val best = runCatching { parse(text).arr }.getOrNull().orEmpty()
             .filter { it.at("draft").bool.not() && it.at("tag_name").str?.startsWith(tag) == true }
