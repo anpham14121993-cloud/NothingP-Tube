@@ -147,12 +147,14 @@ fun WatchScreen(app: AppState) {
             // tablets and the desktop: the video and its details on the left; up next or the comments on the right
             Row(Modifier.fillMaxWidth().weight(1f)) {
                 if (tablet) {
-                    // tablets: the video as large as the screen allows, with only its title under it;
-                    // the description, buttons and channel move into the panel (Details)
-                    Column(Modifier.weight(1f).fillMaxHeight().padding(12.dp), verticalArrangement = Arrangement.Center) {
-                        PlayerBox(app, sideGestures = true)
-                        if (set.underVideo != 2) Text(titleOf(v, app), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 10.dp))
+                    // tablets: pin the video flush at the top (aligned with the side tabs, no top gap),
+                    // with scrollable title/channel/actions underneath
+                    LazyColumn(
+                        Modifier.weight(1f).fillMaxHeight(),
+                        contentPadding = PaddingValues(start = 12.dp, top = 8.dp, end = 12.dp, bottom = 12.dp),
+                    ) {
+                        item { Box(Modifier.clip(RoundedCornerShape(14.dp))) { PlayerBox(app, sideGestures = true) } }
+                        under(app, v, flush = true)
                     }
                 } else {
                     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp)) {

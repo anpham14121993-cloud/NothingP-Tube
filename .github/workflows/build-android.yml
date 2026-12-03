@@ -67,8 +67,7 @@ jobs:
           name: NTP TUBE ${{ steps.build.outputs.version }}
           body: |
             ### Có gì mới
-            - Ký APK bằng khóa phát hành cố định (`release keystore`) để cập nhật OTA các phiên bản sau mượt mà, không còn lỗi mâu thuẫn chữ ký.
-            - Cập nhật lại biểu tượng ứng dụng tràn viền đỏ bóng từ `icon.png`, loại bỏ hoàn toàn viền đen.
-            - Giữ đầy đủ nâng cấp v2.5.1: ảnh poster video HD (`hq720` / `maxresdefault`), giao diện **Tiếp tục xem** gọn gàng trên điện thoại, tắt popup Discord & gợi ý sao GitHub.
+            - Sửa giao diện xem video trên máy tính bảng: căn khung video sát ngay dưới thanh tiêu đề **NTP TUBE**, thẳng hàng với các tab **Tiếp theo / Bình luận / Chi tiết** bên phải (loại bỏ hoàn toàn khoảng trống phía trên), đồng thời hiển thị đầy đủ thông tin kênh & nút thao tác bên dưới video.
+            - Hỗ trợ cập nhật OTA trực tiếp từ bản v2.5.2 (dùng chung khóa phát hành cố định).
           files: NTP-TUBE-*.apk
           make_latest: true
