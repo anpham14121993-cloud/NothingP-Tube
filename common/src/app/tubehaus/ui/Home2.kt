@@ -384,8 +384,7 @@ private fun Pick(app: AppState, v: Video, i: Int, count: Int) {
         Modifier.fillMaxWidth().aspectRatio(if (phone) 16f / 9f else 2.5f).clip(shape)
             .tvClickable(shape) { app.watch(v) },
     ) {
-        Img(v.thumb, Modifier.fillMaxSize())
-        if (!phone) Img(v.thumbHigh, Modifier.fillMaxSize())
+        Img(v.thumbHigh, Modifier.fillMaxSize())
         Box(Modifier.matchParentSize().background(
             if (phone) Brush.verticalGradient(0.3f to Color.Transparent, 1f to Color(0xE6000000))
             else Brush.horizontalGradient(0f to Color(0xE6000000), 0.55f to Color(0x66000000), 1f to Color.Transparent),

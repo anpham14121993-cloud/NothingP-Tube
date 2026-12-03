@@ -55,12 +55,12 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: app-v2.5.0
-          name: NTP TUBE 2.5.0
+          tag_name: app-v2.5.1
+          name: NTP TUBE 2.5.1
           body: |
             ### Có gì mới
-            - Giao diện 100% tiếng Việt mặc định.
-            - Đổi tên ứng dụng thành **NTP TUBE** và cập nhật biểu tượng mới từ `icon.png`.
-            - Xây dựng từ mã nguồn TubeHaus 2.5.0 (tích hợp sẵn `libthv8.so` cho SABR arm64).
+            - Nâng độ phân giải ảnh poster/thumbnail video lên chuẩn HD (`hq720` / `maxresdefault`) sắc nét, tự động fallback về `sddefault` / `hqdefault` nếu video cũ không có HD.
+            - Sửa giao diện mục **Tiếp tục xem** trên điện thoại cho gọn gàng, không còn lỗi xuống hàng.
+            - Gỡ bỏ hoàn toàn popup mời vào nhóm Discord và thông báo gợi ý tặng sao GitHub.
           files: NTP-TUBE-*.apk
           make_latest: true

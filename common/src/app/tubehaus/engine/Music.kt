@@ -17,7 +17,7 @@ data class Song(
     val art: String = "",
 ) {
     fun video() = Video(id, title, artist, artistId, lengthSec)
-    val cover: String get() = art.ifEmpty { "https://i.ytimg.com/vi/$id/hqdefault.jpg" }
+    val cover: String get() = art.ifEmpty { "https://i.ytimg.com/vi/$id/hq720.jpg" }
 }
 
 fun Video.song() = Song(id, title, author, channelId, lengthSec = lengthSec)

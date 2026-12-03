@@ -297,7 +297,7 @@ fun TvHome(app: AppState) {
         // the chosen video's picture, large behind the top of the page
         if (shown != null) Crossfade(shown.id, Modifier.align(Alignment.TopEnd).fillMaxWidth(0.72f).height(maxHeight * 0.66f), animationSpec = tween(if (weak) 0 else Motion.LONG)) { id ->
             Box(Modifier.fillMaxSize()) {
-                AsyncImage("https://i.ytimg.com/vi/$id/hqdefault.jpg", null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                Img("https://i.ytimg.com/vi/$id/hq720.jpg", Modifier.fillMaxSize())
                 // the 1280x720 one only where memory allows: on a small stick each is 3.7 MB decoded
                 if (!weak) AsyncImage("https://i.ytimg.com/vi/$id/maxresdefault.jpg", null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }

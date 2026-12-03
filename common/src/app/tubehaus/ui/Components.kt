@@ -197,16 +197,25 @@ fun Chip(selected: Boolean, onClick: () -> Unit, label: String, icon: androidx.c
 @Composable
 fun Modifier.notOnTv(): Modifier = if (LocalPlatform.current.tv) focusProperties { canFocus = false } else this
 
+private fun ytThumbFallback(url: String): String? = when {
+    url.endsWith("/maxresdefault.jpg") -> url.removeSuffix("/maxresdefault.jpg") + "/hq720.jpg"
+    url.endsWith("/hq720.jpg") -> url.removeSuffix("/hq720.jpg") + "/sddefault.jpg"
+    url.endsWith("/sddefault.jpg") -> url.removeSuffix("/sddefault.jpg") + "/hqdefault.jpg"
+    else -> null
+}
+
 @Composable
 fun Img(url: String, modifier: Modifier = Modifier, crop: Boolean = true) {
     // a new address starts afresh: Coil otherwise keeps showing the last picture until the new one arrives,
-    // and the next video's page showed the previous video's picture for a second or two
-    androidx.compose.runtime.key(url) {
+    // and automatically steps down HD YouTube thumbnails (maxresdefault -> hq720 -> sddefault -> hqdefault) on 404
+    var current by remember(url) { mutableStateOf(url) }
+    androidx.compose.runtime.key(current) {
         AsyncImage(
-            model = url.ifEmpty { null },
+            model = current.ifEmpty { null },
             contentDescription = null,
             modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant),
             contentScale = if (crop) ContentScale.Crop else ContentScale.Fit,
+            onError = { ytThumbFallback(current)?.let { next -> current = next } },
         )
     }
 }
@@ -290,7 +299,7 @@ fun Thumb(v: Video, app: AppState, modifier: Modifier = Modifier, rounded: Int =
         if (v.author.endsWith("- Topic") || v.author.endsWith("- 주제")) {
             // a song's picture is its square cover in grey bars: the cover sharp in the middle, a blur of it behind
             // (YouTube's 16:9 picture of it: the cover is its middle square; the 4:3 one has bars all round)
-            val art = "https://i.ytimg.com/vi/" + v.id + "/mqdefault.jpg"
+            val art = "https://i.ytimg.com/vi/" + v.id + "/hq720.jpg"
             // the blur is a layer of its own each frame: a small TV's GPU draws the cover on plain grey instead (#142)
             if (!app.platform.weak) Img(art, Modifier.fillMaxSize().graphicsLayer { scaleX = 2.2f; scaleY = 2.2f }.blur(28.dp))
             Box(Modifier.fillMaxSize().background(Color(0x33000000)))
@@ -1188,7 +1197,7 @@ fun HeroCard(v: Video, app: AppState, queue: List<Video> = emptyList()) {
             .aspectRatio(if (phone) 16f / 9f else 2.6f)
             .clip(shape).tvClickable(shape, onLongClick = { menu.value = true }) { app.watch(v, queue) },
     ) {
-        Img(if (phone || app.platform.weak) v.thumb else v.thumbHigh, Modifier.fillMaxSize())
+        Img(if (app.platform.weak) v.thumb else v.thumbHigh, Modifier.fillMaxSize())
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Color(0xD9000000))))
         val label = v.badge()
         if (label.isNotEmpty()) Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
@@ -1228,22 +1237,96 @@ fun ResumeCard(app: AppState) {
     val v = resumeVideo(app) ?: return
     val p = app.store.lib.state.collectAsState().value.pos[v.id] ?: return
     val phone = LocalCompact.current
+    if (phone) {
+        Column(
+            Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
+                .tvClickable(RoundedCornerShape(16.dp)) { app.watch(v) }
+                .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 10.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Sym.PlayArrow.fill, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                Text(
+                    tr("Continue watching"),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(start = 6.dp),
+                )
+                IconButton(
+                    onClick = { app.store.settings.update { it.copy(resumeHidden = v.id) } },
+                    modifier = Modifier.size(32.dp),
+                ) { Icon(Sym.Close.outline, tr("Close"), Modifier.size(18.dp)) }
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(top = 6.dp, end = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Thumb(v, app, Modifier.width(128.dp), rounded = 10)
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text(
+                        titleOf(v, app),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            duration(p[0].toInt()).ifEmpty { "0:00" } + " / " + duration(p[1].toInt()),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Row(
+                            Modifier.clip(RoundedCornerShape(50))
+                                .background(MaterialTheme.colorScheme.secondaryContainer)
+                                .clickable { app.watch(v) }
+                                .padding(horizontal = 12.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Sym.PlayArrow.fill, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                            Text(
+                                tr("Continue"),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(start = 4.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
     Row(
-        Modifier.padding(horizontal = if (phone) 12.dp else 4.dp, vertical = 8.dp).widthIn(max = 760.dp).fillMaxWidth()
+        Modifier.padding(horizontal = 4.dp, vertical = 8.dp).widthIn(max = 760.dp).fillMaxWidth()
             .clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
             .tvClickable(RoundedCornerShape(18.dp)) { app.watch(v) }.padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Thumb(v, app, Modifier.width(if (phone) 136.dp else 200.dp), rounded = 12)
+        Thumb(v, app, Modifier.width(200.dp), rounded = 12)
         Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-            Text(tr("Pick up where you left off"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(tr("Pick up where you left off"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(titleOf(v, app), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 2,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
             Text(duration(p[0].toInt()).ifEmpty { "0:00" } + " / " + duration(p[1].toInt()), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
             androidx.compose.material3.FilledTonalButton(onClick = { app.watch(v) }, modifier = Modifier.padding(top = 8.dp)) {
                 Icon(Sym.PlayArrow.fill, null, Modifier.size(18.dp))
-                Text(tr("Continue"), Modifier.padding(start = 6.dp))
+                Text(tr("Continue"), maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 6.dp))
             }
         }
         IconButton(onClick = { app.store.settings.update { it.copy(resumeHidden = v.id) } }) { Icon(Sym.Close.outline, tr("Close")) }
