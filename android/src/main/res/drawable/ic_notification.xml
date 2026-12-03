@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- NTP TUBE notification icon: clean rounded play triangle -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M7,5.2 C7,3.9 8.4,3.1 9.5,3.8 L19.2,9.8 C20.3,10.5 20.3,12.1 19.2,12.8 L9.5,18.8 C8.4,19.5 7,18.7 7,17.4 Z" />
+</vector>
