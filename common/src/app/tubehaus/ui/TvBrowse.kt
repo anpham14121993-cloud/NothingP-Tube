@@ -95,7 +95,7 @@ internal fun TvCard(
     if (app.dismissed(v)) return
     val src = remember { MutableInteractionSource() }
     val focused by src.collectIsFocusedAsState()
-    val grow by animateFloatAsState(if (focused) 1.08f else 1f, tween(Motion.SHORT, easing = Motion.standard))
+    val grow by animateFloatAsState(if (focused) 1.06f else 1f, tween(Motion.SHORT, easing = Motion.standard))
     val menu = remember { mutableStateOf(false) }
     val calm = app.store.settings.value.calm
     LaunchedEffect(focused) { if (focused) onFocus() }
@@ -106,23 +106,23 @@ internal fun TvCard(
     ) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-                .let { if (focused) it.border(3.dp, Color.White, RoundedCornerShape(12.dp)) else it },
+                .let { if (focused) it.border(3.dp, Color.White, RoundedCornerShape(14.dp)) else it },
         ) {
-            if (app.store.settings.value.hideThumbs) Box(Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+            if (app.store.settings.value.hideThumbs) Box(Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
                 Text(v.badge(), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else Thumb(v, app, Modifier.fillMaxSize(), rounded = 12)
+            } else Thumb(v, app, Modifier.fillMaxSize(), rounded = 14)
             // the ⋮ menu, opened by holding OK; it has no button of its own on a TV
             Box(Modifier.align(Alignment.BottomEnd).size(0.dp)) { VideoMenu(v, app, openState = menu) }
         }
         Text(
-            titleOf(v, app), fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            titleOf(v, app), fontSize = 15.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
             fontWeight = FontWeight.Medium,
             color = if (focused) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f),
             modifier = Modifier.padding(top = 10.dp),
         )
         Text(
-            v.subline(calm), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp),
+            v.subline(calm), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 3.dp),
         )
     }
 }
@@ -142,7 +142,7 @@ private fun TvMoreTile(label: String, width: Dp, onClick: () -> Unit) {
     }
 }
 
-private val CARD = 214.dp
+private val CARD = 276.dp
 
 /** a titled row of cards */
 @Composable
@@ -153,13 +153,13 @@ internal fun TvShelf(
     val items = items.distinctBy { it.id }
     if (items.isEmpty()) return
     Column(modifier.fillMaxWidth()) {
-        Text(title, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = TV_EDGE, bottom = 12.dp))
+        Text(title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = TV_EDGE, bottom = 10.dp))
         // the focused card sits where the row's title starts, the first one too
         TvPinned(lead = TV_EDGE) {
             LazyRow(
                 Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(18.dp),
-                contentPadding = PaddingValues(start = TV_EDGE, end = 120.dp, top = 8.dp, bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(22.dp),
+                contentPadding = PaddingValues(start = TV_EDGE, end = 120.dp, top = 10.dp, bottom = 10.dp),
             ) {
                 items(items, key = { it.id }) { v ->
                     TvCard(
@@ -173,7 +173,7 @@ internal fun TvShelf(
     }
 }
 
-internal val TV_EDGE = 40.dp
+internal val TV_EDGE = 36.dp
 
 /** "See all" on the home's recommendations: the ones shown there first, then more each time the end comes near */
 @Composable
@@ -293,7 +293,7 @@ fun TvHome(app: AppState) {
     }
     val first = remember { FocusRequester() }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val heroH = maxHeight * 0.48f
+        val heroH = maxHeight * 0.41f
         // the chosen video's picture, large behind the top of the page
         if (shown != null) Crossfade(shown.id, Modifier.align(Alignment.TopEnd).fillMaxWidth(0.72f).height(maxHeight * 0.66f), animationSpec = tween(if (weak) 0 else Motion.LONG)) { id ->
             Box(Modifier.fillMaxSize()) {

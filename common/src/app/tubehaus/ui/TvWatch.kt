@@ -358,12 +358,12 @@ fun TvWatch(app: AppState) {
                     TvPinned(lead = 56.dp) {
                         LazyRow(
                             Modifier.fillMaxWidth().onFocusChanged { nextFocused = it.hasFocus; if (!it.hasFocus && nextOpen && want == 0) nextOpen = false },
-                            horizontalArrangement = Arrangement.spacedBy(18.dp),
+                            horizontalArrangement = Arrangement.spacedBy(20.dp),
                             contentPadding = PaddingValues(start = 56.dp, end = 120.dp, top = 8.dp, bottom = 8.dp),
                         ) {
                             items(upNext, key = { it.id }) { n ->
                                 androidx.compose.material3.MaterialTheme(colorScheme = androidx.compose.material3.darkColorScheme()) {
-                                    TvCard(n, app, Modifier.width(200.dp).let { if (n.id == upNext[0].id) it.focusRequester(nextFocus) else it }, onClick = { play(n) })
+                                    TvCard(n, app, Modifier.width(256.dp).let { if (n.id == upNext[0].id) it.focusRequester(nextFocus) else it }, onClick = { play(n) })
                                 }
                             }
                         }

@@ -57,8 +57,8 @@ jobs:
             "page": "https://github.com/anpham14121993-cloud/NothingP-Tube/releases/tag/app-v${VER}",
             "apk": "https://github.com/anpham14121993-cloud/NothingP-Tube/releases/download/app-v${VER}/NTP-TUBE-${VER}.apk",
             "notes": [
-              "- Sửa cập nhật OTA đọc trực tiếp qua CDN (latest.json), không còn bị giới hạn 60 lượt/giờ của GitHub API.",
-              "- Sửa giao diện xem video trên máy tính bảng: căn khung video sát thanh NTP TUBE, hết khoảng trống phía trên."
+              "- Tăng kích thước poster video trên toàn bộ giao diện TV (Trang chủ, Thư viện, Kênh đăng ký, Tìm kiếm, Tiếp theo) lớn và dễ nhìn hơn từ xa.",
+              "- Hỗ trợ cập nhật OTA trực tiếp qua CDN (latest.json) không giới hạn IP."
             ]
           }
           EOF
@@ -78,9 +78,8 @@ jobs:
           name: NTP TUBE ${{ steps.build.outputs.version }}
           body: |
             ### Có gì mới
-            - Sửa cập nhật OTA đọc trực tiếp qua CDN (`latest.json`), không còn bị giới hạn 60 lượt/giờ của GitHub API theo IP.
-            - Giữ nguyên bản sửa giao diện máy tính bảng: căn khung video sát ngay dưới thanh tiêu đề **NTP TUBE**, thẳng hàng với tab **Tiếp theo / Bình luận / Chi tiết**.
-            - Ký cùng chứng chỉ cố định với v2.5.2/v2.5.3 để cài đè & cập nhật OTA mượt mà.
+            - Phóng lớn kích thước poster video trên toàn bộ giao diện TV: hàng Trang chủ/Thư viện (`214dp` → `276dp`), lưới Kênh đăng ký/Chủ đề/Tìm kiếm (`4 cột` → `3 cột` rộng hơn), hàng Tiếp theo khi xem (`200dp` → `256dp`) và điều chỉnh vùng hero hợp lý để hiển thị thoáng, dễ nhìn từ xa.
+            - Cập nhật OTA trực tiếp trong app qua CDN (`latest.json`) mượt mà.
           files: |
             NTP-TUBE-*.apk
             latest.json
