@@ -87,8 +87,8 @@ data class Settings(
     /** interface language, defaults to Vietnamese */
     val lang: String = "vi",
     val region: String = "",
-    /** highest video height to play, 0 = no limit */
-    val maxHeight: Int = 1080,
+    /** highest video height to play, 0 = best available */
+    val maxHeight: Int = 0,
     val maxHeightMobileData: Int = 480,
     val autoplay: Boolean = true,
     val captions: Boolean = false,

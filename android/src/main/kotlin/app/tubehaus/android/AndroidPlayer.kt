@@ -236,14 +236,13 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
     private val screen by lazy { Util.getCurrentDisplayModeSize(ctx) }
 
     /**
-     * For a TV: whether the screen shows more than the size below and a hardware decoder takes this size at this
-     * frame rate. Some TVs freeze outright on 8K (or 8K at 60) rather than fail, and software decoding 4K stutters on them.
+     * For a TV: whether a hardware decoder takes this size at this frame rate. Some TVs freeze outright on 8K
+     * (or 8K at 60) rather than fail, and software decoding 4K stutters on them. Note: we do not clamp by the
+     * Android UI display mode size because many 4K TV boxes render UI at 1080p while decoding 4K in hardware.
      */
     private fun decodes(f: Format): Boolean {
         val type = when (f.codecFamily) { "av1" -> "video/av01"; "vp9" -> "video/x-vnd.on2.vp9"; "h264" -> "video/avc"; else -> return true }
         if (f.width <= 0 || f.height <= 0) return true
-        // the short sides: a 4096x2160 film still counts as 4K, a vertical video by its width
-        if (screen.x > 0 && screen.y > 0 && minOf(f.width, f.height) > minOf(screen.x, screen.y)) return false
         return decoders.any { c ->
             isHardware(c) && type in c.supportedTypes.map { it.lowercase() } &&
                 runCatching {
@@ -420,6 +419,8 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
         loadedTranslate = if (caption != null) translateTo else o.standbyTranslate
         st.value = PlayerState(videoId = s.id, buffering = true, speed = o.speed, captions = caption, captionsTranslated = translateTo)
         exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+            .clearViewportSizeConstraints()
+            .setForceHighestSupportedBitrate(true)
             .setMinVideoSize(0, 0)
             .setMaxVideoSize(Int.MAX_VALUE, o.maxHeight)
             .setPreferredAudioLanguage(audioLang)      // null: the original track (the manifest's "main" one)
@@ -453,14 +454,16 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
                     .setTargetOffsetMs(target).setMinOffsetMs(min).setMinPlaybackSpeed(0.97f).setMaxPlaybackSpeed(1.03f).build())
             }
         } else {
-            // the codec chosen in Settings first, then the best this phone decodes
-            val order = if (opts.codec.isNotEmpty()) listOf(opts.codec) + codecs else codecs
-            val s = s.copy(audio = Dash.audioFor(s.audio, opts.audioQuality).ifEmpty { s.audio })
-            val mpd = if (!tv) Dash.manifest(s, order) else {
-                // on a TV the codec that reaches the highest quality there first (say VP9 at 4K over AV1 that stops at 1080p)
-                val best = if (opts.codec.isNotEmpty() || weak || smallTv) order else codecs.sortedByDescending { c -> s.video.filter { it.codecFamily == c && it.indexRange != null && decodes(it) }.maxOfOrNull { it.height } ?: 0 }
-                Dash.manifest(s, best, plays = ::decodes)
+            // the codec chosen in Settings first; when Auto, pick the codec family that reaches the highest
+            // playable resolution up to opts.maxHeight (e.g. VP9 4K over AV1/H.264 capped at 1080p), breaking
+            // ties by the device's preferred hardware codec order
+            val playsCheck: (Format) -> Boolean = if (tv) ::decodes else { _ -> true }
+            val order = if (opts.codec.isNotEmpty()) listOf(opts.codec) + codecs else codecs.sortedByDescending { c ->
+                s.video.filter { it.codecFamily == c && it.indexRange != null && playsCheck(it) && it.height <= opts.maxHeight }
+                    .maxOfOrNull { it.height } ?: 0
             }
+            val s = s.copy(audio = Dash.audioFor(s.audio, opts.audioQuality).ifEmpty { s.audio })
+            val mpd = Dash.manifest(s, order, plays = playsCheck)
             b.setUri("data:application/dash+xml;base64," + Base64.encodeToString(mpd.toByteArray(), Base64.NO_WRAP))
                 .setMimeType(MimeTypes.APPLICATION_MPD)
         }
@@ -488,6 +491,8 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
 
     override fun setHeight(h: Int) {
         val p: TrackSelectionParameters.Builder = exo.trackSelectionParameters.buildUpon()
+            .clearViewportSizeConstraints()
+            .setForceHighestSupportedBitrate(true)
         if (h <= 0) p.setMinVideoSize(0, 0).setMaxVideoSize(Int.MAX_VALUE, opts.maxHeight)
         else p.setMinVideoSize(0, h).setMaxVideoSize(Int.MAX_VALUE, h)
         exo.trackSelectionParameters = p.build()

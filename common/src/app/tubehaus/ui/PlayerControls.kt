@@ -1271,7 +1271,13 @@ internal fun ColumnScope.SettingsPages(app: AppState, pageState: androidx.compos
             val families = pb.stream?.video?.map { it.codecFamily }?.distinct().orEmpty()
             SheetHeader(tr("Video"))
             SheetGroup(app) {
-            SheetRow(Sym.HighQuality.outline, tr("Quality"), (if (st.height > 0) "${st.height}p" else autoLabel(app)) + codecName(codec).let { if (it.isEmpty()) "" else " · $it" }) { page = "q" }
+            val playingH = pb.stream?.video?.firstOrNull { st.videoItag > 0 && it.itag == st.videoItag }?.height ?: 0
+            val qLabel = when {
+                st.height > 0 -> "${st.height}p"
+                playingH > 0 -> "${autoLabel(app)} (${playingH}p)"
+                else -> autoLabel(app)
+            }
+            SheetRow(Sym.HighQuality.outline, tr("Quality"), qLabel + codecName(codec).let { if (it.isEmpty()) "" else " · $it" }) { page = "q" }
             if (families.size > 1) SheetRow(Sym.Tune.outline, tr("Video codec"), codecName(codec).ifEmpty { tr("Auto") }) { page = "k" }
             if (YouTube.methods.isNotEmpty()) {
                 SheetRow(Sym.Tune.outline, tr("Playback method"), methodName(app.store.settings.state.collectAsState().value.playMethod) +

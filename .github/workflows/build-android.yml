@@ -57,8 +57,9 @@ jobs:
             "page": "https://github.com/anpham14121993-cloud/NothingP-Tube/releases/tag/app-v${VER}",
             "apk": "https://github.com/anpham14121993-cloud/NothingP-Tube/releases/download/app-v${VER}/NTP-TUBE-${VER}.apk",
             "notes": [
-              "- Tăng kích thước poster video trên toàn bộ giao diện TV (Trang chủ, Thư viện, Kênh đăng ký, Tìm kiếm, Tiếp theo) lớn và dễ nhìn hơn từ xa.",
-              "- Hỗ trợ cập nhật OTA trực tiếp qua CDN (latest.json) không giới hạn IP."
+              "- Sửa lỗi cài đặt chất lượng video: tự động phát ngay độ phân giải cao nhất mà video hỗ trợ (đến mức đã chọn trong Cài đặt, mặc định Tốt nhất hiện có) thay vì bị ExoPlayer giữ ở độ phân giải thấp.",
+              "- Tự động chọn codec (VP9/AV1/H.264) đạt độ phân giải cao nhất trên cả điện thoại, máy tính bảng và TV (bỏ giới hạn 1080p giả theo màn hình UI trên Android TV Box 4K).",
+              "- Hiển thị rõ độ phân giải thực tế đang phát cạnh mục Tự động trong menu chất lượng."
             ]
           }
           EOF
@@ -78,8 +79,8 @@ jobs:
           name: NTP TUBE ${{ steps.build.outputs.version }}
           body: |
             ### Có gì mới
-            - Phóng lớn kích thước poster video trên toàn bộ giao diện TV: hàng Trang chủ/Thư viện (`214dp` → `276dp`), lưới Kênh đăng ký/Chủ đề/Tìm kiếm (`4 cột` → `3 cột` rộng hơn), hàng Tiếp theo khi xem (`200dp` → `256dp`) và điều chỉnh vùng hero hợp lý để hiển thị thoáng, dễ nhìn từ xa.
-            - Cập nhật OTA trực tiếp trong app qua CDN (`latest.json`) mượt mà.
+            - Sửa lỗi cài đặt chất lượng video không tự áp dụng chất lượng tốt nhất mà video có: bật `setForceHighestSupportedBitrate(true)` & `clearViewportSizeConstraints()` trong ExoPlayer, tự ưu tiên codec đạt độ phân giải cao nhất (ví dụ VP9 4K thay vì AV1/H.264 1080p) trên cả điện thoại, máy tính bảng và TV, đồng thời bỏ giới hạn theo độ phân giải UI trên TV Box 4K.
+            - Đặt chất lượng mặc định thành **Tốt nhất hiện có** và hiển thị rõ độ phân giải thực tế đang phát (vd: `Tự động (2160p)`).
           files: |
             NTP-TUBE-*.apk
             latest.json
