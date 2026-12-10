@@ -121,30 +121,43 @@ class AppState(val platform: Platform, val store: Store, private val parent: App
 
     /** a newer version to offer, found by [checkForUpdates] */
     var update by mutableStateOf<Remote.Release?>(null)
+    private var lastUpdateCheckMs = 0L
+    private var checkingUpdates = false
+    private var clientsRefreshed = false
 
-    /** each time the app opens (at most every 10 minutes) unless [now]; [quiet]: say nothing when there is nothing new */
+    /** each time the app opens (in-memory 15 s dedup) unless [now]; [quiet]: say nothing when there is nothing new */
     fun checkForUpdates(now: Boolean = false, quiet: Boolean = true) {
         val set = store.settings.value
-        // iOS: installed by hand (Sideloadly, AltStore), so a newer version opens its release page; the engine's fixes come here too
-        if (!now && (!set.checkUpdates || Sys.nowMs() - set.checkedAt < 10 * 60_000L)) return
+        val t = Sys.nowMs()
+        if (!now && !set.checkUpdates) return
+        if (!now && (checkingUpdates || update != null || t - lastUpdateCheckMs < 15_000L)) return
+        checkingUpdates = true
+        lastUpdateCheckMs = t
+        if (!clientsRefreshed || now) {
+            clientsRefreshed = true
+            scope.launch { runCatching { Remote.refreshClients() } }
+        }
         scope.launch {
-            store.settings.update { it.copy(checkedAt = Sys.nowMs()) }
-            Remote.refreshClients()
-            val os = Sys.osName()
-            // Linux: the release page, to pick deb/rpm/tar.gz
-            // macOS: the Apple Silicon or the Intel build, whichever this Mac runs
-            val mac = if (Sys.osArch() == "aarch64") "-mac-arm64.dmg" else "-mac-x64.dmg"
-            val desktopFile = when { os.startsWith("Windows") -> ".msi"; os.startsWith("Mac") -> mac; else -> null }
-            // one release per version (app-v*) carries every platform's file
-            // Android: the APK signed with the same key as this one, or the system refuses it
-            // ("App not installed"): TubeHaus-release-*.apk for the release key, TubeHaus-*.apk otherwise
-            val pick: ((String) -> Boolean)? = when {
-                platform.name != "android" -> desktopFile?.let { f -> { n: String -> n.endsWith(f) } }
-                else -> { n: String -> n.endsWith(".apk") }
+            try {
+                store.settings.update { it.copy(checkedAt = Sys.nowMs()) }
+                val os = Sys.osName()
+                val mac = if (Sys.osArch() == "aarch64") "-mac-arm64.dmg" else "-mac-x64.dmg"
+                val desktopFile = when { os.startsWith("Windows") -> ".msi"; os.startsWith("Mac") -> mac; else -> null }
+                val pick: ((String) -> Boolean)? = when {
+                    platform.name != "android" -> desktopFile?.let { f -> { n: String -> n.endsWith(f) } }
+                    else -> { n: String -> n.endsWith(".apk") }
+                }
+                var r = Remote.newerReleaseWhere("app-v", VERSION, pick)
+                // Android TV / phones waking from sleep may not have Wi-Fi ready immediately at cold start: retry once
+                if (r == null && !now) {
+                    kotlinx.coroutines.delay(4_000)
+                    r = Remote.newerReleaseWhere("app-v", VERSION, pick)
+                }
+                if (r != null && (now || r.version != store.settings.value.skipVersion)) update = r
+                else if (!quiet) toast(tr("TubeHaus is up to date"))
+            } finally {
+                checkingUpdates = false
             }
-            val r = Remote.newerReleaseWhere("app-v", VERSION, pick)
-            if (r != null && (now || r.version != store.settings.value.skipVersion)) update = r
-            else if (!quiet) toast(tr("TubeHaus is up to date"))
         }
     }
 

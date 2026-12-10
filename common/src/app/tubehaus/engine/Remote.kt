@@ -17,6 +17,8 @@ object Remote {
     private const val RELEASES_URL = "https://api.github.com/repos/anpham14121993-cloud/NothingP-Tube/releases?per_page=30"
     /** Served from GitHub's release CDN without the 60 req/hour api.github.com IP rate limit */
     private const val LATEST_JSON_URL = "https://github.com/anpham14121993-cloud/NothingP-Tube/releases/latest/download/latest.json"
+    private fun latestJsonUrl() = "$LATEST_JSON_URL?t=${Sys.nowMs() / 1000}"
+    private val noCacheHeaders = mapOf("Cache-Control" to "no-cache", "Pragma" to "no-cache")
     /** the daily engine check sends its CI token: without one GitHub allows 60 requests an hour per address,
      *  and WARP's shared addresses run out of them */
     var githubToken: String? = null
@@ -77,7 +79,7 @@ object Remote {
                 .sortedByDescending { version(it.version) }
         }
         // Fallback when api.github.com hits per-IP rate limit: read latest.json from release CDN
-        val latest = runCatching { Net.get(LATEST_JSON_URL) }.getOrNull()?.let { runCatching { parse(it) }.getOrNull() } ?: return null
+        val latest = runCatching { Net.get(latestJsonUrl(), noCacheHeaders) }.getOrNull()?.let { runCatching { parse(it) }.getOrNull() } ?: return null
         val lv = latest.at("version").str ?: return null
         val lines = latest.at("notes").arr.mapNotNull { it.str }.ifEmpty { whatsNew(latest.at("body").str ?: "") }
         return if (lines.isEmpty()) null else listOf(Notes(lv, lines))
@@ -131,8 +133,8 @@ object Remote {
 
     /** the same, with [pick] choosing the file by its name */
     suspend fun newerReleaseWhere(tag: String, current: String, pick: ((String) -> Boolean)?): Release? {
-        // Primary: release CDN latest.json (no api.github.com 60/hour per-IP rate limit)
-        val latest = runCatching { Net.get(LATEST_JSON_URL) }.getOrNull()?.let { runCatching { parse(it) }.getOrNull() }
+        // Primary: release CDN latest.json (no api.github.com 60/hour per-IP rate limit, cache-busted)
+        val latest = runCatching { Net.get(latestJsonUrl(), noCacheHeaders) }.getOrNull()?.let { runCatching { parse(it) }.getOrNull() }
         val lv = latest?.at("version")?.str
         if (!lv.isNullOrBlank()) {
             if (version(lv) <= version(current)) return null

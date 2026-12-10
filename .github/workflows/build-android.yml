@@ -57,9 +57,8 @@ jobs:
             "page": "https://github.com/anpham14121993-cloud/NothingP-Tube/releases/tag/app-v${VER}",
             "apk": "https://github.com/anpham14121993-cloud/NothingP-Tube/releases/download/app-v${VER}/NTP-TUBE-${VER}.apk",
             "notes": [
-              "- Sửa lỗi cài đặt chất lượng video: tự động phát ngay độ phân giải cao nhất mà video hỗ trợ (đến mức đã chọn trong Cài đặt, mặc định Tốt nhất hiện có) thay vì bị ExoPlayer giữ ở độ phân giải thấp.",
-              "- Tự động chọn codec (VP9/AV1/H.264) đạt độ phân giải cao nhất trên cả điện thoại, máy tính bảng và TV (bỏ giới hạn 1080p giả theo màn hình UI trên Android TV Box 4K).",
-              "- Hiển thị rõ độ phân giải thực tế đang phát cạnh mục Tự động trong menu chất lượng."
+              "- Sửa lỗi tự động kiểm tra cập nhật mỗi khi mở ứng dụng: bỏ giới hạn chờ 10 phút lưu trên máy, tách riêng refreshClients khỏi luồng kiểm tra bản mới, thêm chống cache CDN và tự thử lại sau 4 giây nếu mạng mới thức dậy.",
+              "- Giữ đầy đủ nâng cấp v2.5.6: tự động phát chất lượng cao nhất của video, tối ưu codec VP9/AV1/H.264 trên cả điện thoại, máy tính bảng và TV."
             ]
           }
           EOF
@@ -79,8 +78,7 @@ jobs:
           name: NTP TUBE ${{ steps.build.outputs.version }}
           body: |
             ### Có gì mới
-            - Sửa lỗi cài đặt chất lượng video không tự áp dụng chất lượng tốt nhất mà video có: bật `setForceHighestSupportedBitrate(true)` & `clearViewportSizeConstraints()` trong ExoPlayer, tự ưu tiên codec đạt độ phân giải cao nhất (ví dụ VP9 4K thay vì AV1/H.264 1080p) trên cả điện thoại, máy tính bảng và TV, đồng thời bỏ giới hạn theo độ phân giải UI trên TV Box 4K.
-            - Đặt chất lượng mặc định thành **Tốt nhất hiện có** và hiển thị rõ độ phân giải thực tế đang phát (vd: `Tự động (2160p)`).
+            - Sửa triệt để chức năng tự động kiểm tra cập nhật mỗi khi mở ứng dụng: bỏ giới hạn chờ 10 phút (`checkedAt`) lưu trên đĩa, không để `refreshClients()` chặn hộp thoại cập nhật, chống cache CDN (`latest.json?t=...`) và tự thử lại 1 lần sau 4 giây khi Wi-Fi trên TV/điện thoại vừa bật lại.
           files: |
             NTP-TUBE-*.apk
             latest.json
