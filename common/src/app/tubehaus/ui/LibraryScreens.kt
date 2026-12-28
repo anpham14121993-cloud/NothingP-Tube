@@ -197,13 +197,12 @@ fun SubsScreen(app: AppState) {
 }
 
 /** the chips over the subscription feed, as YouTube's */
-private val SUB_KINDS = listOf("All", "Today", "Unwatched", "Continue watching", "Videos", "Shorts", "Live")
+private val SUB_KINDS = listOf("All", "Today", "Unwatched", "Videos", "Shorts", "Live")
 
-/** whether [v] belongs under the chip [kind]: uploaded [today], not watched, half watched, or of a kind */
-private fun subKind(v: Video, kind: String, today: String, watched: Set<String>, pos: Map<String, List<Long>>): Boolean = when (kind) {
+/** whether [v] belongs under the chip [kind]: uploaded [today], not watched, or of a kind */
+private fun subKind(v: Video, kind: String, today: String, watched: Set<String>, @Suppress("UNUSED_PARAMETER") pos: Map<String, List<Long>>): Boolean = when (kind) {
     "Today" -> v.publishedAt > 0 && dayOf(v.publishedAt) == today
     "Unwatched" -> v.id !in watched
-    "Continue watching" -> pos[v.id]?.let { p -> val t = p.getOrNull(0) ?: 0L; val len = p.getOrNull(1) ?: 0L; t > 10 && (len == 0L || t < len - 15) } ?: false
     "Videos" -> !v.short && !v.live
     "Shorts" -> v.short
     "Live" -> v.live

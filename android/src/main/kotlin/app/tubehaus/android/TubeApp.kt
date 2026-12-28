@@ -78,6 +78,7 @@ class AndroidPlatform(private val app: Application) : Platform {
         val lite = runCatching { app.assets.open("sabr-lite.js").close() }.isSuccess
         Sabr.host = when {
             lite && V8Runtime.available -> Fallback(JsSabr(load, cache) { V8Runtime(it, 512) }) { if (web) WebSabr(app) else JsSabr(load, cache) }
+            web && lite -> WebSabr(app).let { w -> Fallback(w, { w.broken }) { JsSabr(load, cache) } }
             web || !lite -> WebSabr(app)
             else -> JsSabr(load, cache)
         }

@@ -59,7 +59,7 @@ object Remote {
                 } ?: emptyMap(),
             )
         }
-        return list.takeIf { it.isNotEmpty() }
+        return list.filter { it.name != "ANDROID_VR" }.takeIf { it.isNotEmpty() }
     }
 
     /** [notes]: its "What's new" lines (see [whatsNew]) */

@@ -2,7 +2,6 @@ package app.tubehaus.ui
 
 import app.tubehaus.data.People
 import app.tubehaus.data.Store
-import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.AnimatedVisibility
@@ -113,9 +112,6 @@ private fun tvTabs(app: AppState): List<TvTab> {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TvApp(app: AppState) {
-    // a TV is shared: who is watching is asked first, each time the app opens
-    val people by app.store.people.state.collectAsState()
-    if (!app.whoAsked) { WhoIsWatching(app, people); return }
     val cur = app.current
     val root = app.stack.firstOrNull()
     val rail = remember { FocusRequester() }

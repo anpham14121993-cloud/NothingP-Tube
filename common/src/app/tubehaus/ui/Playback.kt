@@ -430,7 +430,10 @@ class Playback(private val app: AppState) {
             ?: list.firstOrNull { it.lang.substringBefore('-') == want }
             ?: list.firstOrNull { !it.auto } ?: list.firstOrNull()
 
-    fun retry() { video?.let { Streams.forget(it.id); open(it, queue) } }
+    fun retry() {
+        val posSec = player.state.value.positionMs.takeIf { it > 0 }?.div(1000)
+        video?.let { Streams.forget(it.id); open(it, queue, startSec = posSec) }
+    }
 
     /** plays this and the next videos the [method] way ("" the usual order), from where this one is */
     fun playWith(method: String) {

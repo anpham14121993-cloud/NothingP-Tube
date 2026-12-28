@@ -257,9 +257,6 @@ fun TvHome(app: AppState) {
     LaunchedEffect(lib.subs.size) {
         if (lib.subs.isNotEmpty() && !settings.subsFeedOff) runCatching { subsFeed = app.feed.all(false) }
     }
-    // Continue watching: only the last video you opened, and only if it was left in the middle, as on the other
-    // screens (Components.kt resumeVideo; Settings → Home page switches it off)
-    val cont = listOfNotNull(resumeVideo(app))
     // the parts of Home switched off in Settings → Home page: the TV has the subscriptions' row and the topics'
     val off = settings.homeHidden.toSet()
     val rec = TvHomeCache.rec
@@ -267,7 +264,6 @@ fun TvHome(app: AppState) {
     val topics = if ("picked" in off) emptyList() else TvHomeCache.topics.toList()
 
     val shelves = buildList<Triple<String, List<Video>, (() -> Unit)?>> {
-        if (cont.isNotEmpty()) add(Triple(tr("Continue watching"), cont, { app.go(Screen.History) }))
         val all = { app.go(Screen.Recommended) }
         if (rec.isNotEmpty()) add(Triple(tr("Recommended for you"), rec.take(16), all))
         if (subs.isNotEmpty()) add(Triple(tr("Latest from your subscriptions"), subs, { app.go(Screen.Subs) }))

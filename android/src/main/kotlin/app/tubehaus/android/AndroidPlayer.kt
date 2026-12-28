@@ -180,7 +180,7 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
         // Settings → Read further ahead: up to 20 minutes, with up to 400 MB for it (150 MB on a TV: many have little memory)
         .setLoadControl(
             DefaultLoadControl.Builder()
-                .setBufferDurationsMs(60_000, if (longBuffer) 1_200_000 else 300_000, 1_500, 3_000)
+                .setBufferDurationsMs(60_000, if (longBuffer) 1_200_000 else 300_000, 250, 3_000)
                 .setBackBuffer(if (weak) 5_000 else 30_000, true)
                 .apply {
                     val third = (heap / 3).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
@@ -269,11 +269,14 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
     private val netChanged = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
     private var netSeen: Network? = null
 
-    private fun recover(s: Stream, fresh: Boolean) {
-        if (recovering?.isActive == true && recoverId == s.id) return
+    private fun recover(s: Stream, fresh: Boolean, restart: Boolean = false) {
+        if (recovering?.isActive == true && recoverId == s.id) {
+            if (!restart) return
+            recovering?.cancel()
+        }
         recoverId = s.id
         val play = exo.playWhenReady
-        val pos = exo.currentPosition.takeIf { it > 0 } ?: lastPos
+        val pos = maxOf(exo.currentPosition, lastPos).coerceAtLeast(0L)
         recovering = scope.launch {
             var n = 0
             var needFresh = fresh
@@ -293,7 +296,7 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
                         exo.playWhenReady = play
                         needFresh = false
                         // the answer of this try before the next one
-                        kotlinx.coroutines.withTimeoutOrNull(20_000L) { while (exo.playerError == null && !exo.isPlaying) delay(300) }
+                        kotlinx.coroutines.withTimeoutOrNull(30_000L) { while (exo.playerError == null && !exo.isPlaying) delay(300) }
                         if (exo.playerError == null) break
                     }
                 } else {
@@ -332,9 +335,34 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
             override fun onEvents(player: Player, events: Player.Events) { if (exo.isPlaying) lastPos = exo.currentPosition; sync() }
             override fun onCues(cueGroup: CueGroup) { captions?.setCues(placed(cueGroup.cues)) }
             override fun onPlayerError(error: PlaybackException) {
+                if (error.errorCode in PlaybackException.ERROR_CODE_DECODER_INIT_FAILED..PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED) {
+                    val curH = exo.videoFormat?.height ?: 0
+                    val capH = exo.trackSelectionParameters.maxVideoHeight
+                    val nextH = when {
+                        (curH > 1080 || capH > 1080) -> 1080
+                        (curH > 720 || capH > 720) -> 720
+                        else -> 0
+                    }
+                    if (nextH > 0) {
+                        exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+                            .setMinVideoSize(0, 0)
+                            .setMaxVideoSize(Int.MAX_VALUE, nextH)
+                            .build()
+                        exo.prepare()
+                        return
+                    }
+                }
                 st.update { it.copy(error = error.message ?: error.errorCodeName) }
                 // stream URLs expire after a few hours: fetch fresh ones and carry on
                 val s = stream ?: return
+                var cut = false
+                val httpErr = generateSequence(error.cause) { it.cause }
+                    .filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>()
+                    .firstOrNull()
+                if (httpErr != null && httpErr.responseCode == 403) {
+                    cut = YouTube.streamCut(httpErr.dataSpec.uri.toString(), httpErr.dataSpec.position)
+                    app.tubehaus.ui.Streams.forget(s.id)
+                }
                 // once per video and few minutes: links refused again right away (a TV answer whose start ad
                 // still holds them, a blocked address) would otherwise load, fail and load again for ever (#101)
                 val now = android.os.SystemClock.elapsedRealtime()
@@ -351,10 +379,10 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
                 if (net) return recover(s, false)
                 if (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) {
                     // refused links: fresh ones; again right after the last fresh ones only while reconnecting
-                    // (a new network), else links refused at once would load and fail for ever (#101)
-                    if (refreshedId != s.id || now - refreshedAt > 180_000L || recovering?.isActive == true) {
+                    // (a new network) or when YouTube cut off a token-free stream mid-play (#101)
+                    if (cut || refreshedId != s.id || now - refreshedAt > 180_000L || recovering?.isActive == true) {
                         refreshedId = s.id; refreshedAt = now
-                        recover(s, true)
+                        recover(s, fresh = true, restart = cut)
                     }
                 }
             }
@@ -655,7 +683,7 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
                 // Android 14+: a SurfaceView, which follows the page's moves and scale there (and is
                 // the lighter one); older: a TextureView, as a SurfaceView would stay put while the
                 // player folds into the mini player
-                val made = if (android.os.Build.VERSION.SDK_INT >= 34) PlayerView(c)
+                val made = if (android.os.Build.VERSION.SDK_INT >= 34 || tv) PlayerView(c)
                     else android.view.LayoutInflater.from(c).inflate(R.layout.player_texture, null) as PlayerView
                 made.apply {
                     layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)

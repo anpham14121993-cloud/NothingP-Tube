@@ -62,27 +62,97 @@ object YouTube {
     @Volatile var force: String = ""
 
     /** the ways this device can play a video, for the player's menu */
-    val methods: List<String> get() = listOfNotNull("VISIONOS", "IOS_PRODUCER", "ANDROID_VR", "KIDS",
+    val methods: List<String> get() = listOfNotNull("VISIONOS", "IOS_PRODUCER", "KIDS",
         if (Sabr.available) "SABR" else null, if (Cipher.available) "TV" else null)
+
+    // ---- streams cut off: YouTube answers a token-free client's stream with 403 past the start;
+    // remembering it lets the next request switch straight to SABR or the TV client.
+    private val gvIds = object : LinkedHashMap<String, Pair<String, String>>(64, 0.75f, true) {
+        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Pair<String, String>>?) = size > 300
+    }
+    private val cutUntil = HashMap<String, Long>()
+    private const val CUT_MS = 3600_000L
+
+    private class Refusals(var links: Set<String>, var until: Long)
+    private val refusals = HashMap<String, Refusals>()
+
+    private fun gvId(url: String) = Regex("[?&]id=([^&]+)").find(url)?.groupValues?.get(1)
+
+    private fun remember(s: Stream) {
+        if (s.client == Clients.WEB_SABR.name) return
+        synchronized(gvIds) { for (f in s.video + s.audio) gvId(f.url)?.let { gvIds[it] = s.id to s.client } }
+    }
+
+    private fun isCut(id: String) = synchronized(gvIds) {
+        val until = cutUntil[id] ?: return false
+        if (until < System.currentTimeMillis()) { cutUntil.remove(id); false } else true
+    }
+
+    private fun refuse(id: String, client: String, link: String, now: Long = System.currentTimeMillis()) = synchronized(gvIds) {
+        if (refusals.size > 500) refusals.clear()
+        val r = refusals.getOrPut("$id $client") { Refusals(emptySet(), 0) }
+        if (r.until < now) r.links = emptySet()
+        r.links = r.links + link
+        r.until = now + CUT_MS
+    }
+
+    private fun refusedFor(id: String, now: Long = System.currentTimeMillis()): Set<String> = synchronized(gvIds) {
+        refusals.filter { (k, r) -> k.startsWith("$id ") && r.until > now && r.links.size > 1 }.keys.mapTo(HashSet()) { it.substringAfter(' ') }
+    }
+
+    /**
+     * A stream address answered 403 at byte [from]: past the start, it was cut off — its video switches to SABR/TV
+     * and skips that client; at the start, repeated refusals on fresh links exclude that client for an hour.
+     */
+    fun streamCut(url: String, from: Long): Boolean {
+        if (!url.contains("googlevideo.com")) return false
+        val (id, client) = synchronized(gvIds) { gvId(url)?.let { gvIds[it] } } ?: return false
+        val now = System.currentTimeMillis()
+        if (from <= 0) {
+            val expire = Regex("[?&]expire=(\\d+)").find(url)?.groupValues?.get(1)?.toLongOrNull()
+            if (expire != null && expire * 1000 < now) return false
+            val ei = Regex("[?&]ei=([^&]+)").find(url)?.groupValues?.get(1) ?: ""
+            refuse(id, client, (expire ?: 0L).toString() + ei, now)
+            return client in refusedFor(id, now)
+        }
+        synchronized(gvIds) {
+            cutUntil[id] = now + CUT_MS
+            if (cutUntil.size > 500) cutUntil.clear()
+        }
+        refuse(id, client, "cut-1", now)
+        refuse(id, client, "cut-2", now)
+        return true
+    }
 
     suspend fun stream(id: String): Stream {
         when (force) {
-            "VISIONOS" -> return player(id, Clients.VISIONOS)
-            "IOS_PRODUCER" -> return player(id, Clients.IOS_PRODUCER)
-            "ANDROID_VR" -> return player(id, Clients.ANDROID_VR)
-            "KIDS" -> return player(id, Clients.KIDS)
+            "VISIONOS" -> return player(id, Clients.VISIONOS).also { remember(it) }
+            "IOS_PRODUCER" -> return player(id, Clients.IOS_PRODUCER).also { remember(it) }
+            "KIDS" -> return player(id, Clients.KIDS).also { remember(it) }
             "SABR" -> if (Sabr.available) return sabr(id)
-            "TV" -> if (Cipher.available) return tv(id)
+            "TV" -> if (Cipher.available) return tv(id).also { remember(it) }
         }
         // a test build that plays everything the SABR way (TUBEHAUS_SABR_ONLY / -PsabrOnly): no other client, no server
         if (Sabr.only && Sabr.available) return sabr(id)
-        if (!ServerVideo.plays) return liveOr(id, device(id))
+        if ((force.isEmpty() || force == "ANDROID_VR") && !ServerVideo.plays && isCut(id)) {
+            if (Sabr.available) {
+                try { return liveOr(id, sabr(id)) }
+                catch (e: YtError) { if (e.kind == YtError.Kind.NETWORK) throw e }
+                catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+            }
+            if (Cipher.available) {
+                try { return liveOr(id, tv(id)).also { remember(it) } }
+                catch (e: YtError) { if (e.kind == YtError.Kind.NETWORK) throw e }
+                catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+            }
+        }
+        if (!ServerVideo.plays) return liveOr(id, device(id)).also { remember(it) }
         return try {
-            liveOr(id, ServerVideo.stream(id))
+            liveOr(id, ServerVideo.stream(id)).also { remember(it) }
         } catch (e: YtError) {
             // the server is down or YouTube refused it: this device may still get through,
             // and when it can't either, the server's reason is the one worth showing
-            try { liveOr(id, device(id)) } catch (x: Exception) { if (x is kotlinx.coroutines.CancellationException) throw x; throw e }
+            try { liveOr(id, device(id)).also { remember(it) } } catch (x: Exception) { if (x is kotlinx.coroutines.CancellationException) throw x; throw e }
         }
     }
 
@@ -109,10 +179,10 @@ object YouTube {
             catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; Sabr.cool() }
         } else prewarm()
         var first: YtError? = null
+        val skip = refusedFor(id)
         for (attempt in 0..1) {
             var walled = true
-            // Android VR's streams stop about a minute in: it waits until Kids, SABR and the TV client have had their turn
-            val (cutShort, whole) = Clients.PLAYERS.partition { it.name == "ANDROID_VR" }
+            val whole = Clients.PLAYERS.filter { it.name != "ANDROID_VR" && it.name !in skip }
             for (c in whole) {
                 try {
                     return player(id, c)
@@ -127,7 +197,7 @@ object YouTube {
             // the SABR host (a hidden browser on a computer) starts while YouTube Kids is asked, so it is
             // ready if Kids refuses too; a video the usual clients play never starts it
             if (attempt == 0 && first?.kind != YtError.Kind.AGE) Sabr.host?.let { h -> if (Sabr.available) warmScope.launch { runCatching { h.warm() } } }
-            if (attempt == 0 && first?.kind != YtError.Kind.AGE) {
+            if (attempt == 0 && first?.kind != YtError.Kind.AGE && "ANDROID_KIDS" !in skip) {
                 try { return player(id, Clients.KIDS) } catch (e: YtError) { if (e.kind == YtError.Kind.NETWORK) throw e }
             }
             // then SABR, YouTube's web player way with its own web token, before the TV client (whose links wait behind an ad)
@@ -136,13 +206,6 @@ object YouTube {
             }
             if (attempt == 0 && first?.kind != YtError.Kind.AGE && Cipher.available) {
                 try { return tv(id) } catch (e: YtError) { if (e.kind == YtError.Kind.NETWORK) throw e } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
-            }
-            for (c in cutShort) {
-                try { return player(id, c) } catch (e: YtError) {
-                    if (first == null || first.kind == YtError.Kind.LOGIN) first = e
-                    if (e.kind == YtError.Kind.NETWORK) throw e
-                    if (e.kind != YtError.Kind.LOGIN) walled = false
-                }
             }
             // every client asked to sign in: the wall is on this visitor identity, so try a new one
             if (!walled || attempt == 1 || !InnerTube.reroll()) break

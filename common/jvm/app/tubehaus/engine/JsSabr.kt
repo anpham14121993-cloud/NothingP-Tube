@@ -251,14 +251,14 @@ class JsSabr(
  * [JsSabr] while it can run here, else [backup] (a browser page): a machine without QuickJS's native library, or one
  * where the page never starts, still plays what needs SABR. The switch is for good, made when JsSabr gives up.
  */
-class Fallback(private val js: JsSabr, private val backup: () -> SabrHost?) : SabrHost {
+class Fallback(private val primary: SabrHost, private val isBroken: () -> Boolean, private val backup: () -> SabrHost?) : SabrHost {
+    constructor(js: JsSabr, backup: () -> SabrHost?) : this(js, { js.broken }, backup)
     @Volatile private var other: SabrHost? = null
-    private fun now(): SabrHost = other ?: if (js.broken) (backup()?.also { other = it } ?: js) else js
+    private fun now(): SabrHost = other ?: if (isBroken()) (backup()?.also { other = it } ?: primary) else primary
     private suspend fun <T> tried(f: suspend (SabrHost) -> T?): T? {
         val h = now()
         val r = f(h)
-        // it gave up just now: the same call on the backup
-        return if (r == null && h === js && js.broken) backup()?.also { other = it }?.let { f(it) } else r
+        return if (r == null && h === primary && isBroken()) backup()?.also { other = it }?.let { f(it) } else r
     }
     override suspend fun prepare(id: String, hl: String, gl: String) = tried { it.prepare(id, hl, gl) }
     override suspend fun caption(id: String, url: String) = tried { it.caption(id, url) }

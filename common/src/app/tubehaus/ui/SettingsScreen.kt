@@ -96,7 +96,7 @@ val UNDER_PARTS = listOf(
     "description" to "Description",
 )
 
-const val VERSION = "2.5.7"
+const val VERSION = "2.5.8"
 
 /** Settings' categories, as cards on its first page: key, icon, title, what is inside */
 private class Cat(val key: String, val icon: Symbol, val title: String, val sub: String)
@@ -108,7 +108,7 @@ private fun cats(app: AppState) = listOfNotNull(
     Cat("quality", Sym.HighQuality, "Quality", "Resolution, mobile data, video codec"),
     Cat("music", Sym.Music, "Music", "Sound only, lyrics"),
     Cat("focus", Sym.Feed, "Feeds & focus", "Home, Shorts, thumbnails, what's under the video"),
-    Cat("home", Sym.Home, "Home page", "Continue watching, Shorts, your interests, its rows"),
+    Cat("home", Sym.Home, "Home page", "Shorts, your interests, its rows"),
     Cat("integrations", Sym.Extension, "Integrations", "SponsorBlock, DeArrow, dislikes"),
     Cat("wellbeing", Sym.Wellbeing, "Wellbeing", "Watch time and break reminders"),
     Cat("data", Sym.Database, "Your data", "History, import and export, TubeHaus server"),
@@ -636,9 +636,6 @@ private fun SettingsRows(
             }
         }
         // ------------------------------------------------------------------ home page: what Home shows (Home2.kt HOME_PARTS)
-        r.row("home", tr("Continue watching on Home") + " resume continue left off") {
-            Toggle(tr("Continue watching on Home"), tr("Home starts with the video you stopped in the middle, even after TubeHaus was closed"), s.continueHome) { b -> set { it.copy(continueHome = b, resumeHidden = "") } }
-        }
         for ((k, label) in HOME_PARTS) {
             // the greeting is only on phones and tablets; a TV's Home has only the subscriptions' and the topics' rows (TvBrowse.kt)
             if (k == "greeting" && !app.platform.touch) continue

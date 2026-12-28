@@ -99,6 +99,7 @@ fun TvWatch(app: AppState) {
     val pb = app.playback
     val player = app.player
     val st by player.state.collectAsState()
+    val errMsg = pb.error ?: st.error
     val v = pb.video
     val lib by app.store.lib.state.collectAsState()
 
@@ -185,7 +186,7 @@ fun TvWatch(app: AppState) {
         }
     }
     LaunchedEffect(Unit) { delay(60); runCatching { seekFocus.requestFocus() } }
-    LaunchedEffect(pb.error != null) { if (pb.error != null) { delay(100); runCatching { retryFocus.requestFocus() } } }
+    LaunchedEffect(errMsg != null) { if (errMsg != null) { delay(100); runCatching { retryFocus.requestFocus() } } }
 
     fun reveal(to: Int = 1) { shown = true; poke++; want = to }
     fun toggle() {
@@ -227,7 +228,7 @@ fun TvWatch(app: AppState) {
                         e.type == KeyEventType.KeyDown && comments -> { comments = false; eatBack = true; true }
                         e.type == KeyEventType.KeyDown && nextOpen -> { nextOpen = false; want = 1; eatBack = true; true }
                         e.type == KeyEventType.KeyDown && scrub != null -> { scrub = null; eatBack = true; true }
-                        e.type == KeyEventType.KeyDown && shown && pb.error == null && !st.ended && st.playing -> { shown = false; eatBack = true; true }
+                        e.type == KeyEventType.KeyDown && shown && errMsg == null && !st.ended && st.playing -> { shown = false; eatBack = true; true }
                         e.type == KeyEventType.KeyUp && eatBack -> { eatBack = false; true }
                         else -> false
                     }
@@ -266,7 +267,7 @@ fun TvWatch(app: AppState) {
                 }
                 .focusable(),
         )
-        if (st.buffering || (pb.video != null && pb.stream == null && pb.error == null)) {
+        if ((st.buffering && st.error == null) || (pb.video != null && pb.stream == null && pb.error == null)) {
             CircularProgressIndicator(Modifier.align(Alignment.Center).size(56.dp), color = Color.White, strokeWidth = 4.dp)
         }
         SponsorPill(app, lifted = shown)
@@ -376,7 +377,7 @@ fun TvWatch(app: AppState) {
         if (st.ended && !shown) LaunchedEffect(Unit) { reveal(1) }
 
         // a video that won't play: why, and trying again
-        pb.error?.let { msg ->
+        errMsg?.let { msg ->
             Column(Modifier.align(Alignment.Center).widthIn(max = 640.dp).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(msg, color = Color.White, fontSize = 18.sp, lineHeight = 26.sp)
                 Row(Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {

@@ -38,6 +38,9 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 class WebSabr(private val context: Context) : SabrHost {
     private companion object { const val IDLE_MS = 10 * 60_000L }
+    @Volatile var broken = false
+        private set
+    @Volatile private var failedPrepares = 0
     private var web: WebView? = null
     private val lock = Mutex()
     private val main = Handler(Looper.getMainLooper())
@@ -91,14 +94,14 @@ class WebSabr(private val context: Context) : SabrHost {
                 loadDataWithBaseURL("https://www.youtube.com/tubehaus-sabr",
                     "<!doctype html><html><head><meta charset=utf-8></head><body></body></html>", "text/html", "utf-8", null)
             }
-        }.getOrNull() ?: return@withContext null       // no WebView on this device
-        if (withTimeoutOrNull(10_000) { ready.await() } == null) { w.destroy(); return@withContext null }
+        }.getOrNull() ?: run { broken = true; return@withContext null }       // no WebView on this device
+        if (withTimeoutOrNull(10_000) { ready.await() } == null) { w.destroy(); broken = true; return@withContext null }
         val solver = withContext(Dispatchers.IO) { asset("yt.solver.lib.min.js") + "\n;var meriyah=lib.meriyah,astring=lib.astring;\n" + asset("yt.solver.core.min.js") }
         val page = withContext(Dispatchers.IO) { asset("sabr-page.js") }
         val quoted = withContext(Dispatchers.Default) { JsonPrimitive(solver).toString() }
         val ok = CompletableDeferred<String?>()
         w.evaluateJavascript("window.__thHost=function(s){__thBridge.post(s)};" + (if (bin) "window.__thBin=window.__thBinPort;" else "") + "\n$page\n;__thSabr.setSolver($quoted)") { ok.complete(it) }
-        if (withTimeoutOrNull(15_000) { ok.await() } != "\"ok\"") { w.destroy(); return@withContext null }
+        if (withTimeoutOrNull(15_000) { ok.await() } != "\"ok\"") { w.destroy(); broken = true; return@withContext null }
         web = w
         used()
         main.postDelayed(idle, 60_000)
@@ -161,7 +164,15 @@ class WebSabr(private val context: Context) : SabrHost {
 
     private fun q(s: String) = JsonPrimitive(s).toString()
 
-    override suspend fun prepare(id: String, hl: String, gl: String) = ask("__thSabr.prepare(${q(id)},${q(hl)},${q(gl)})", 45_000)
+    override suspend fun prepare(id: String, hl: String, gl: String): String? {
+        val r = ask("__thSabr.prepare(${q(id)},${q(hl)},${q(gl)})", 45_000)
+        if (r == null) {
+            if (web == null || ++failedPrepares >= 2) broken = true
+        } else {
+            failedPrepares = 0
+        }
+        return r
+    }
     override suspend fun caption(id: String, url: String) = ask("__thSabr.caption(${q(id)},${q(url)})", 45_000)
     override fun start(run: Int, id: String, index: Int, startMs: Long) = js("__thSabr.start($run,${q(id)},$index,$startMs)")
     override fun allow(run: Int, upTo: Long) = js("__thSabr.allow($run,$upTo)")

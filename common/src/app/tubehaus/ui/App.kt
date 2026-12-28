@@ -142,7 +142,7 @@ fun App(app: AppState) {
     Sym.apple = app.platform.name == "ios"
     InnerTube.hl = if (lang == "zh") "zh-CN" else lang
     InnerTube.gl = settings.region.ifEmpty { app.platform.deviceRegion() }.uppercase()
-    LaunchedEffect(Unit) { YouTube.force = settings.playMethod }
+    LaunchedEffect(Unit) { YouTube.force = if (settings.playMethod == "ANDROID_VR") "" else settings.playMethod }
     PlayerExtrasEffects(app)
     setSingletonImageLoaderFactory { ctx ->
         ImageLoader.Builder(ctx)
@@ -405,10 +405,6 @@ private fun Shell(app: AppState) {
                     val extras = app.store.settings.state.collectAsState().value.railExtra
                     for (t in RAIL_EXTRAS.filter { it in extras }.mapNotNull { railExtra(it) }) {
                         SmallRailItem(if (cur == t.screen) t.on else t.off, t.short, cur == t.screen) { app.go(t.screen) }
-                    }
-                    val last = app.playback.video ?: app.store.lib.state.collectAsState().value.hist.firstOrNull()?.video()
-                    if (last != null) SmallRailItem(Sym.History.outline, tr("Resume"), cur is Screen.Watch) {
-                        if (app.playback.video?.id == last.id) app.go(Screen.Watch(last.id)) else app.watch(last)
                     }
                     SmallRailItem(Sym.Settings.outline, tr("Settings"), cur == Screen.Settings) { app.go(Screen.Settings) }
                     // the video page has no top bar, so search sits here too
