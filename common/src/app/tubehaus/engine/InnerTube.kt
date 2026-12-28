@@ -37,8 +37,8 @@ data class Client(
 
 object Clients {
     val WEB = Client(
-        "WEB", "2.20260708.00.00", 1,
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36",
+        "WEB", "2.20261210.10.00", 1,
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36",
     )
     val VISIONOS = Client(
         "VISIONOS", "1.02", 101,
@@ -83,7 +83,7 @@ object Clients {
     val TV = Client(
         "TVHTML5", "5.20260707", 7,
         "Mozilla/5.0 (SMART-TV; Linux; Tizen 2.4.0) AppleWebKit/538.1 (KHTML, like Gecko) Version/2.4.0 TV Safari/538.1",
-        mapOf("osName" to "Tizen", "osVersion" to "2.4.0", "deviceMake" to "Samsung", "deviceModel" to "SmartTV"),
+        mapOf("osName" to "Tizen", "osVersion" to "2.4.0", "deviceMake" to "Samsung", "deviceModel" to "UKS9800"),
     )
     /**
      * YouTube Kids for Android: it serves only what YouTube Kids allows, but those with plain links

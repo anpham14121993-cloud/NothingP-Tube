@@ -71,7 +71,9 @@ object YouTube {
         override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Pair<String, String>>?) = size > 300
     }
     private val cutUntil = HashMap<String, Long>()
+    private val clientCutUntil = HashMap<String, Long>()
     private const val CUT_MS = 3600_000L
+    private const val CLIENT_CUT_MS = 30 * 60_000L
 
     private class Refusals(var links: Set<String>, var until: Long)
     private val refusals = HashMap<String, Refusals>()
@@ -87,6 +89,13 @@ object YouTube {
         val until = cutUntil[id] ?: return false
         if (until < System.currentTimeMillis()) { cutUntil.remove(id); false } else true
     }
+
+    private fun isClientCut(client: String) = synchronized(gvIds) {
+        val until = clientCutUntil[client] ?: return false
+        if (until < System.currentTimeMillis()) { clientCutUntil.remove(client); false } else true
+    }
+
+    private fun anyClientCut(): Boolean = isClientCut("VISIONOS")
 
     private fun refuse(id: String, client: String, link: String, now: Long = System.currentTimeMillis()) = synchronized(gvIds) {
         if (refusals.size > 500) refusals.clear()
@@ -118,9 +127,14 @@ object YouTube {
         synchronized(gvIds) {
             cutUntil[id] = now + CUT_MS
             if (cutUntil.size > 500) cutUntil.clear()
+            clientCutUntil[client] = now + CLIENT_CUT_MS
         }
         refuse(id, client, "cut-1", now)
         refuse(id, client, "cut-2", now)
+        warmScope.launch {
+            runCatching { InnerTube.reroll() }
+            Sabr.host?.let { if (Sabr.available) runCatching { it.warm() } }
+        }
         return true
     }
 
@@ -134,7 +148,7 @@ object YouTube {
         }
         // a test build that plays everything the SABR way (TUBEHAUS_SABR_ONLY / -PsabrOnly): no other client, no server
         if (Sabr.only && Sabr.available) return sabr(id)
-        if ((force.isEmpty() || force == "ANDROID_VR") && !ServerVideo.plays && isCut(id)) {
+        if ((force.isEmpty() || force == "ANDROID_VR") && !ServerVideo.plays && (isCut(id) || anyClientCut())) {
             if (Sabr.available) {
                 try { return liveOr(id, sabr(id)) }
                 catch (e: YtError) { if (e.kind == YtError.Kind.NETWORK) throw e }
@@ -182,7 +196,7 @@ object YouTube {
         val skip = refusedFor(id)
         for (attempt in 0..1) {
             var walled = true
-            val whole = Clients.PLAYERS.filter { it.name != "ANDROID_VR" && it.name !in skip }
+            val whole = Clients.PLAYERS.filter { it.name != "ANDROID_VR" && it.name !in skip && !isClientCut(it.name) }
             for (c in whole) {
                 try {
                     return player(id, c)

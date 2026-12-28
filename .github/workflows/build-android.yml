@@ -57,9 +57,9 @@ jobs:
             "page": "https://github.com/anpham14121993-cloud/NothingP-Tube/releases/tag/app-v${VER}",
             "apk": "https://github.com/anpham14121993-cloud/NothingP-Tube/releases/download/app-v${VER}/NTP-TUBE-${VER}.apk",
             "notes": [
-              "- Sửa lỗi phát video trên TV chỉ tải đúng 1 phút rồi đứng: tự phát hiện YouTube cắt luồng (HTTP 403 giữa chừng) để chuyển sang SABR/TV client, gỡ bỏ client ANDROID_VR (chỉ tải 1 phút), gửi đúng User-Agent theo client cho link video, thêm fallback QuickJS SABR cho TV 32-bit, dùng SurfaceView trên TV, tự hạ độ phân giải nếu lỗi decoder và hiện nút Thử lại trên TV khi gặp lỗi phát.",
-              "- Bỏ trang hỏi chọn hồ sơ người dùng mỗi khi mở ứng dụng trên TV.",
-              "- Bỏ tính năng Tiếp tục xem và mục cài đặt tương ứng."
+              "- Nâng cấp SABR lên cơ chế BotGuard att/log + integrity token 64-byte chống cắt sau 70 giây và nâng cấp bộ giải EJS 0.9.0 cho TV client 4K.",
+              "- Tự động xoay visitorData và ưu tiên chuyển sang SABR/TV 4K khi VISIONOS bị cắt HTTP 403 trên TV (chỉ hạ xuống iOS Studio 1080p khi cả hai đều lỗi).",
+              "- Chống crash WebView renderer trên Android TV RAM thấp và tăng thời gian chờ phục hồi SABR."
             ]
           }
           EOF
@@ -79,9 +79,9 @@ jobs:
           name: NTP TUBE ${{ steps.build.outputs.version }}
           body: |
             ### Có gì mới
-            - Sửa lỗi phát video trên TV chỉ tải được đúng 1 phút rồi đứng hình: tự động phát hiện khi YouTube cắt luồng (HTTP 403 giữa chừng) để chuyển ngay sang SABR/TV client, gỡ bỏ client `ANDROID_VR`, gửi đúng `User-Agent` theo client cho request media, bổ sung fallback QuickJS SABR cho TV 32-bit, dùng `SurfaceView` trên Android TV, tự hạ độ phân giải khi decoder lỗi và hiển thị thông báo lỗi kèm nút **Thử lại** trên `TvWatch`.
-            - Bỏ màn hình hỏi chọn hồ sơ người dùng mỗi khi vào app trên TV.
-            - Bỏ tính năng **Tiếp tục xem** (thẻ trên Trang chủ, hàng trên TV, chip lọc trong Kênh đăng ký, nút Tiếp tục ở thanh bên) và mục cài đặt của nó.
+            - Nâng cấp **SABR** lên cơ chế BotGuard `att/log` với integrity token 64-byte (chống YouTube cắt luồng sau ~70 giây) và cập nhật bộ giải **EJS 0.9.0** giúp TV client mở lại chất lượng **4K**.
+            - Tự động xoay `visitorData` (`InnerTube.reroll()`) và ưu tiên chuyển sang **SABR 4K / TV 4K** khi `VISIONOS` bị cắt HTTP 403 trên TV; chỉ dự phòng về `IOS_PRODUCER` (1080p) khi cả hai đường 4K đều không phát được.
+            - Bổ sung phục hồi `onRenderProcessGone` cho WebView SABR trên Android TV RAM thấp và tăng thời gian chờ khôi phục SABR lần đầu (`45s`).
           files: |
             NTP-TUBE-*.apk
             latest.json

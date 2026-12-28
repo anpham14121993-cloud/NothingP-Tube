@@ -288,6 +288,7 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
                 }
                 n++
                 if (stream?.id != s.id || exo.playerError == null) break
+                if (n >= 2 && !needFresh) needFresh = true
                 if (needFresh || n % 3 == 0) {
                     val got = runCatching { YouTube.stream(s.id) }.getOrNull()
                     if (got != null && stream?.id == s.id) {
@@ -296,7 +297,7 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
                         exo.playWhenReady = play
                         needFresh = false
                         // the answer of this try before the next one
-                        kotlinx.coroutines.withTimeoutOrNull(30_000L) { while (exo.playerError == null && !exo.isPlaying) delay(300) }
+                        kotlinx.coroutines.withTimeoutOrNull(45_000L) { while (exo.playerError == null && !exo.isPlaying) delay(300) }
                         if (exo.playerError == null) break
                     }
                 } else {
