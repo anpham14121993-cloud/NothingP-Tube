@@ -57,9 +57,8 @@ jobs:
             "page": "https://github.com/anpham14121993-cloud/NothingP-Tube/releases/tag/app-v${VER}",
             "apk": "https://github.com/anpham14121993-cloud/NothingP-Tube/releases/download/app-v${VER}/NTP-TUBE-${VER}.apk",
             "notes": [
-              "- Nâng cấp SABR lên cơ chế BotGuard att/log + integrity token 64-byte chống cắt sau 70 giây và nâng cấp bộ giải EJS 0.9.0 cho TV client 4K.",
-              "- Tự động xoay visitorData và ưu tiên chuyển sang SABR/TV 4K khi VISIONOS bị cắt HTTP 403 trên TV (chỉ hạ xuống iOS Studio 1080p khi cả hai đều lỗi).",
-              "- Chống crash WebView renderer trên Android TV RAM thấp và tăng thời gian chờ phục hồi SABR."
+              "- Đồng bộ cơ chế phát SABR trực tiếp (SabrPlay: 1 kết nối cho cả hình và tiếng, tua tức thì) từ repo gốc TubeHaus.",
+              "- Đồng bộ logic xoay visitorData theo repo gốc (7c79a7f): khi VISIONOS bị cắt 403, video hiện tại chuyển sang SABR còn video tiếp theo tự động thử lại VISIONOS 4K với visitorData mới."
             ]
           }
           EOF
@@ -79,9 +78,8 @@ jobs:
           name: NTP TUBE ${{ steps.build.outputs.version }}
           body: |
             ### Có gì mới
-            - Nâng cấp **SABR** lên cơ chế BotGuard `att/log` với integrity token 64-byte (chống YouTube cắt luồng sau ~70 giây) và cập nhật bộ giải **EJS 0.9.0** giúp TV client mở lại chất lượng **4K**.
-            - Tự động xoay `visitorData` (`InnerTube.reroll()`) và ưu tiên chuyển sang **SABR 4K / TV 4K** khi `VISIONOS` bị cắt HTTP 403 trên TV; chỉ dự phòng về `IOS_PRODUCER` (1080p) khi cả hai đường 4K đều không phát được.
-            - Bổ sung phục hồi `onRenderProcessGone` cho WebView SABR trên Android TV RAM thấp và tăng thời gian chờ khôi phục SABR lần đầu (`45s`).
+            - Đồng bộ cơ chế phát **SABR trực tiếp (`SabrPlay`)** từ repo gốc TubeHaus: một hội thoại duy nhất cho cả hình và tiếng, không qua HTTP server trung gian `127.0.0.1`, tua mượt và ổn định hơn trên Android TV.
+            - Đồng bộ logic xử lý cắt luồng & xoay **`visitorData` (`InnerTube.reroll()`)** đúng theo commit gốc `7c79a7f`: video bị cắt 403 chuyển sang SABR, còn video tiếp theo tự động thử lại `VISIONOS` 4K với `visitorData` mới.
           files: |
             NTP-TUBE-*.apk
             latest.json

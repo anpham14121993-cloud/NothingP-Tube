@@ -254,6 +254,7 @@ class JsSabr(
 class Fallback(private val primary: SabrHost, private val isBroken: () -> Boolean, private val backup: () -> SabrHost?) : SabrHost {
     constructor(js: JsSabr, backup: () -> SabrHost?) : this(js, { js.broken }, backup)
     @Volatile private var other: SabrHost? = null
+    val activeHost: SabrHost get() = now()
     private fun now(): SabrHost = other ?: if (isBroken()) (backup()?.also { other = it } ?: primary) else primary
     private suspend fun <T> tried(f: suspend (SabrHost) -> T?): T? {
         val h = now()

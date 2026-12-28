@@ -71,9 +71,7 @@ object YouTube {
         override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Pair<String, String>>?) = size > 300
     }
     private val cutUntil = HashMap<String, Long>()
-    private val clientCutUntil = HashMap<String, Long>()
     private const val CUT_MS = 3600_000L
-    private const val CLIENT_CUT_MS = 30 * 60_000L
 
     private class Refusals(var links: Set<String>, var until: Long)
     private val refusals = HashMap<String, Refusals>()
@@ -90,12 +88,12 @@ object YouTube {
         if (until < System.currentTimeMillis()) { cutUntil.remove(id); false } else true
     }
 
-    private fun isClientCut(client: String) = synchronized(gvIds) {
-        val until = clientCutUntil[client] ?: return false
-        if (until < System.currentTimeMillis()) { clientCutUntil.remove(client); false } else true
+    private fun markCut(id: String, now: Long = System.currentTimeMillis()): Boolean = synchronized(gvIds) {
+        val isNew = (cutUntil[id] ?: 0L) < now
+        cutUntil[id] = now + CUT_MS
+        if (cutUntil.size > 500) cutUntil.clear()
+        isNew
     }
-
-    private fun anyClientCut(): Boolean = isClientCut("VISIONOS")
 
     private fun refuse(id: String, client: String, link: String, now: Long = System.currentTimeMillis()) = synchronized(gvIds) {
         if (refusals.size > 500) refusals.clear()
@@ -110,31 +108,25 @@ object YouTube {
     }
 
     /**
-     * A stream address answered 403 at byte [from]: past the start, it was cut off — its video switches to SABR/TV
-     * and skips that client; at the start, repeated refusals on fresh links exclude that client for an hour.
+     * A stream address answered 403 at byte [from]: past the start, it was cut off — its video plays the SABR way
+     * from the next ask on, unless a method is picked (true); at the very start it only expired unless fresh links
+     * are refused repeatedly for the same client.
      */
     fun streamCut(url: String, from: Long): Boolean {
         if (!url.contains("googlevideo.com")) return false
-        val (id, client) = synchronized(gvIds) { gvId(url)?.let { gvIds[it] } } ?: return false
         val now = System.currentTimeMillis()
-        if (from <= 0) {
+        if (from <= 0 || !Sabr.available) {
             val expire = Regex("[?&]expire=(\\d+)").find(url)?.groupValues?.get(1)?.toLongOrNull()
             if (expire != null && expire * 1000 < now) return false
+            val (id, client) = synchronized(gvIds) { gvId(url)?.let { gvIds[it] } } ?: return false
             val ei = Regex("[?&]ei=([^&]+)").find(url)?.groupValues?.get(1) ?: ""
             refuse(id, client, (expire ?: 0L).toString() + ei, now)
             return client in refusedFor(id, now)
         }
-        synchronized(gvIds) {
-            cutUntil[id] = now + CUT_MS
-            if (cutUntil.size > 500) cutUntil.clear()
-            clientCutUntil[client] = now + CLIENT_CUT_MS
-        }
-        refuse(id, client, "cut-1", now)
-        refuse(id, client, "cut-2", now)
-        warmScope.launch {
-            runCatching { InnerTube.reroll() }
-            Sabr.host?.let { if (Sabr.available) runCatching { it.warm() } }
-        }
+        val (id, _) = synchronized(gvIds) { gvId(url)?.let { gvIds[it] } } ?: return false
+        if (!markCut(id, now)) return true
+        // the cut-off came with the visitor identity: a new identity for the next videos (at most twice in six hours)
+        warmScope.launch { runCatching { InnerTube.reroll() } }
         return true
     }
 
@@ -148,17 +140,10 @@ object YouTube {
         }
         // a test build that plays everything the SABR way (TUBEHAUS_SABR_ONLY / -PsabrOnly): no other client, no server
         if (Sabr.only && Sabr.available) return sabr(id)
-        if ((force.isEmpty() || force == "ANDROID_VR") && !ServerVideo.plays && (isCut(id) || anyClientCut())) {
-            if (Sabr.available) {
-                try { return liveOr(id, sabr(id)) }
-                catch (e: YtError) { if (e.kind == YtError.Kind.NETWORK) throw e }
-                catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
-            }
-            if (Cipher.available) {
-                try { return liveOr(id, tv(id)).also { remember(it) } }
-                catch (e: YtError) { if (e.kind == YtError.Kind.NETWORK) throw e }
-                catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
-            }
+        if ((force.isEmpty() || force == "ANDROID_VR") && !ServerVideo.plays && Sabr.available && isCut(id)) {
+            try { return liveOr(id, sabr(id)) }
+            catch (e: YtError) { if (e.kind == YtError.Kind.NETWORK) throw e }
+            catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
         }
         if (!ServerVideo.plays) return liveOr(id, device(id)).also { remember(it) }
         return try {
@@ -196,7 +181,7 @@ object YouTube {
         val skip = refusedFor(id)
         for (attempt in 0..1) {
             var walled = true
-            val whole = Clients.PLAYERS.filter { it.name != "ANDROID_VR" && it.name !in skip && !isClientCut(it.name) }
+            val whole = Clients.PLAYERS.filter { it.name != "ANDROID_VR" && it.name !in skip }
             for (c in whole) {
                 try {
                     return player(id, c)

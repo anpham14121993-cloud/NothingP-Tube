@@ -192,7 +192,13 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
         .build()
 
     private var stream: Stream? = null
+    private var sabr: SabrPlay? = null
+    private var sabrHeight = 0
+    private var sabrLang: String? = null
     private var opts = PlayOptions()
+
+    private fun webSabr(): WebSabr? = (app.tubehaus.engine.Sabr.host as? WebSabr)
+        ?: ((app.tubehaus.engine.Sabr.host as? app.tubehaus.engine.Fallback)?.activeHost as? WebSabr)
     private var caption: Caption? = null
     private var translateTo: String? = null
     /** the subtitle track inside the media item (shown or not): toggling it never reloads the video */
@@ -289,8 +295,8 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
                 n++
                 if (stream?.id != s.id || exo.playerError == null) break
                 if (n >= 2 && !needFresh) needFresh = true
-                if (needFresh || n % 3 == 0) {
-                    val got = runCatching { YouTube.stream(s.id) }.getOrNull()
+                if (needFresh || n % 3 == 0 || sabr != null) {
+                    val got = if (sabr != null && !needFresh && n % 3 != 0) s else runCatching { YouTube.stream(s.id) }.getOrNull()
                     if (got != null && stream?.id == s.id) {
                         refreshedId = s.id; refreshedAt = android.os.SystemClock.elapsedRealtime()
                         load(got, opts.copy(startMs = pos))
@@ -400,6 +406,7 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
         scope.launch {
             while (true) {
                 if (exo.isPlaying || exo.isLoading) sync()
+                sabr?.playhead(exo.currentPosition)
                 delay(500)
             }
         }
@@ -413,6 +420,8 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
         val audio = exo.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO && it.length > 0 }
         val languages = audio.mapNotNull { g -> g.getTrackFormat(0).let { f -> f.language?.let { l -> l to (f.label ?: l) } } }.distinctBy { it.first }
         val playingLang = audio.firstOrNull { it.isSelected }?.getTrackFormat(0)?.language
+        val sp = sabr
+        val ss = stream
         st.update {
             it.copy(
                 videoId = stream?.id,
@@ -422,16 +431,16 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
                 durationMs = exo.duration.takeIf { d -> d != C.TIME_UNSET } ?: 0,
                 bufferedMs = exo.bufferedPosition.coerceAtLeast(0),
                 ended = exo.playbackState == Player.STATE_ENDED,
-                heights = heights,
-                height = pinned,
+                heights = if (sp != null && ss != null) sabrPictures(ss).map { f -> f.height }.filter { h -> h > 0 }.distinct().sorted() else heights,
+                height = if (sp != null) sabrHeight else pinned,
                 // the manifest names each representation by its itag (an audio one "itag-track")
-                videoItag = exo.videoFormat?.id?.toIntOrNull() ?: 0,
-                audioItag = exo.audioFormat?.id?.substringBefore('-')?.toIntOrNull() ?: 0,
+                videoItag = if (sp != null) sp.video?.itag ?: 0 else exo.videoFormat?.id?.toIntOrNull() ?: 0,
+                audioItag = if (sp != null) sp.audio.itag else exo.audioFormat?.id?.substringBefore('-')?.toIntOrNull() ?: 0,
                 speed = exo.playbackParameters.speed,
                 captions = caption,
                 captionsTranslated = translateTo.takeIf { caption != null },
-                audioTracks = languages,
-                audioTrack = playingLang,
+                audioTracks = if (sp != null && ss != null) ss.audio.mapNotNull { f -> f.audioLang?.let { l -> l to (f.audioTrackName ?: l) } }.distinctBy { p -> p.first } else languages,
+                audioTrack = if (sp != null) sp.audio.audioLang else playingLang,
                 error = if (exo.playerError == null || recovering?.isActive == true) null else it.error,
             )
         }
@@ -440,6 +449,8 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
     override fun load(s: Stream, o: PlayOptions) {
         // the same video again (fresh stream URLs) keeps the language you picked
         val audioLang = exo.trackSelectionParameters.preferredAudioLanguages.firstOrNull()?.takeIf { stream?.id == s.id }
+        val keepHeight = exo.trackSelectionParameters.minVideoHeight.takeIf { stream?.id == s.id && it > 0 && it != Int.MAX_VALUE } ?: 0
+        if (stream?.id != s.id) { sabrHeight = 0; sabrLang = null }
         stream = s
         opts = o
         caption = o.captions
@@ -450,18 +461,83 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
         exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
             .clearViewportSizeConstraints()
             .setForceHighestSupportedBitrate(true)
-            .setMinVideoSize(0, 0)
-            .setMaxVideoSize(Int.MAX_VALUE, o.maxHeight)
+            .let {
+                if (keepHeight > 0) it.setMinVideoSize(0, keepHeight).setMaxVideoSize(Int.MAX_VALUE, keepHeight)
+                else it.setMinVideoSize(0, 0).setMaxVideoSize(Int.MAX_VALUE, o.maxHeight)
+            }
             .setPreferredAudioLanguage(audioLang)      // null: the original track (the manifest's "main" one)
             .setPreferredTextLanguage(caption?.lang)
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, caption == null)
             .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, noPicture || o.audioOnly)
             .build()
-        exo.setMediaItem(item(s), o.startMs)
+        setSource(s, o.startMs)
         exo.repeatMode = if (o.loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         exo.playbackParameters = PlaybackParameters(o.speed)
         exo.prepare()
         exo.playWhenReady = o.autoplay
+    }
+
+    /** the video into the player at [pos]: a SABR one as its own conversation, anything else as a media item */
+    private fun setSource(s: Stream, pos: Long) {
+        sabr?.close(); sabr = null
+        val host = webSabr()
+        val a = if (host != null && !s.live && s.video.isNotEmpty()) sabrAudio(s) else null
+        if (host == null || a == null) { exo.setMediaItem(item(s), pos); return }
+        val v = if (opts.audioOnly) null else sabrVideo(s)
+        val p = SabrPlay(host, s.id, a, v, sabrIndex(a) ?: return, v?.let { sabrIndex(it) } ?: -1, s.lengthSec * 1000L, pos)
+        sabr = p
+        if (v != null && noPicture) p.audioOnly(true)
+        val main = p.source(item(s))
+        val subs = subtitleSource()
+        exo.setMediaSource(if (subs == null) main else androidx.media3.exoplayer.source.MergingMediaSource(main, subs), pos)
+    }
+
+    private fun sabrIndex(f: Format) = if ("/sabr?v=" in f.url) f.url.substringAfter("&i=").substringBefore('&').toIntOrNull() else null
+
+    private fun sabrAudio(s: Stream): Format? {
+        val all = s.audio.filter { sabrIndex(it) != null }
+        if (all.isEmpty() || s.video.none { sabrIndex(it) != null }) return null
+        val list = Dash.audioFor(all, opts.audioQuality).ifEmpty { all }
+        return (sabrLang?.let { l -> list.filter { it.audioLang == l } }?.takeIf { it.isNotEmpty() }
+            ?: list.filter { it.audioDefault }.ifEmpty { list }).maxByOrNull { it.bitrate }
+    }
+
+    private fun sabrPictures(s: Stream): List<Format> {
+        val mine = s.video.filter { sabrIndex(it) != null }
+        val playsCheck: (Format) -> Boolean = if (tv) ::decodes else { _ -> true }
+        val all = if (tv) mine.filter { decodes(it) }.ifEmpty { mine.sortedBy { it.height }.take(1) } else mine
+        val order = if (opts.codec.isNotEmpty()) listOf(opts.codec) + codecs else codecs.sortedByDescending { c ->
+            all.filter { it.codecFamily == c && playsCheck(it) && it.height <= opts.maxHeight }.maxOfOrNull { it.height } ?: 0
+        }
+        val family = order.firstOrNull { c -> all.any { it.codecFamily == c } } ?: return all
+        return all.filter { it.codecFamily == family }
+    }
+
+    private fun sabrVideo(s: Stream): Format? {
+        val usable = sabrPictures(s)
+        val limit = if (sabrHeight > 0) sabrHeight else opts.maxHeight
+        return usable.filter { it.height <= limit }.maxWithOrNull(compareBy<Format>({ it.height }, { it.fps }, { it.bitrate }))
+            ?: usable.minByOrNull { it.height }
+    }
+
+    private fun subtitleSource(): androidx.media3.exoplayer.source.MediaSource? {
+        val c = loadedCaption ?: return null
+        val f = androidx.media3.common.Format.Builder().setSampleMimeType(MimeTypes.TEXT_VTT).setLanguage(c.lang).setLabel(c.name)
+            .setSelectionFlags(C.SELECTION_FLAG_DEFAULT).build()
+        val parsers = androidx.media3.extractor.text.DefaultSubtitleParserFactory()
+        return androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(dataSource, androidx.media3.extractor.ExtractorsFactory {
+            arrayOf(androidx.media3.extractor.text.SubtitleExtractor(parsers.create(f), f))
+        }).createMediaSource(MediaItem.fromUri(YouTube.captionUrl(c, loadedTranslate)))
+    }
+
+    private fun sabrReload() {
+        val s = stream ?: return
+        val pos = exo.currentPosition
+        val play = exo.playWhenReady
+        setSource(s, pos)
+        exo.prepare()
+        exo.playWhenReady = play
+        sync()
     }
 
     private fun item(s: Stream): MediaItem {
@@ -510,7 +586,7 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
 
     override fun play() { if (exo.playbackState == Player.STATE_ENDED) exo.seekTo(0); exo.play() }
     override fun pause() = exo.pause()
-    override fun seekTo(ms: Long) = exo.seekTo(ms)
+    override fun seekTo(ms: Long) { exo.seekTo(ms); sabr?.playhead(ms) }
 
     override fun setSpeed(x: Float) {
         exo.playbackParameters = PlaybackParameters(x); sync()
@@ -519,6 +595,7 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
     override fun plays(f: Format): Boolean = !tv || decodes(f)
 
     override fun setHeight(h: Int) {
+        if (sabr != null) { if (h != sabrHeight) { sabrHeight = h; sabrReload() }; return }
         val p: TrackSelectionParameters.Builder = exo.trackSelectionParameters.buildUpon()
             .clearViewportSizeConstraints()
             .setForceHighestSupportedBitrate(true)
@@ -541,7 +618,7 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
         loadedTranslate = translateTo
         val pos = exo.currentPosition
         val playing = exo.playWhenReady
-        exo.setMediaItem(item(s), pos)
+        setSource(s, pos)
         exo.prepare()
         exo.playWhenReady = playing
         sync()
@@ -566,10 +643,12 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
     private fun pictureTracks() {
         val off = noPicture || opts.audioOnly
         if (exo.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_VIDEO) == off) return
+        sabr?.audioOnly(off)
         exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, off).build()
     }
 
     override fun setAudioTrack(lang: String) {
+        if (sabr != null) { if (lang != sabr?.audio?.audioLang) { sabrLang = lang; sabrReload() }; return }
         exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon().setPreferredAudioLanguage(lang).build()
         sync()
     }
@@ -670,6 +749,7 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
     }
 
     override fun stop() {
+        sabr?.close(); sabr = null
         exo.stop()
         exo.clearMediaItems()
         stream = null
